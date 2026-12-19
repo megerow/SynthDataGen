@@ -2,7 +2,7 @@
 
 **PRD:** Pending — no formal PRD yet
 **Branch:** feature/schema-context-accuracy (from `development`)
-**Status:** Draft
+**Status:** Implemented (2026-12-18; merge to `development` awaits the owner)
 
 ## Problem and audience
 The Documentation tab (spec `data-docs`) makes an **LLM context pack**: the schema as text and JSON that

@@ -106,5 +106,14 @@ Approved (owner, 2026-12-18)
       - The ontology's IRIs are now built from stable IDs (`table:`, `column:`, `link:`…), so IRIs
         from earlier drafts do not match.
       - Projects exported from this version include `queries/` and `source_id`.
-- [ ] 14. Final review against the DESIGN success criteria. Full `pytest` and `ruff check .`. Set DESIGN
+- [x] 14. Final review against the DESIGN success criteria. Full `pytest` and `ruff check .`. Set DESIGN
       Status `Implemented`. Merge to `development` only with the owner's go-ahead.
+      Done 2026-12-18:
+      - Every success criterion was checked: by the tests, by a script against the legal and CashBot
+        examples, and by the browser check in headless Chrome.
+      - `pytest`: 2390 passed and 6 skipped. 4 tests fail, the same 4 that failed before this work:
+        `test_samples` rebuilds the docx sample with a different hash here, and three
+        `test_sqlserver_loader` tests need the `azure` package, which is not installed.
+      - `ruff check .`: `src` and `tests` are clean. The 47 long-line errors in `scripts/` were
+        already there.
+      - Not merged yet.
