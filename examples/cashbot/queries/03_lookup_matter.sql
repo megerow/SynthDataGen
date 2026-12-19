@@ -1,3 +1,5 @@
+-- question: Which matters have a name or code containing this text, optionally for one client?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_LookupMatter
 -- params: text, client_code, user_email
 -- columns: MatterCode, MatterName, MatterUno

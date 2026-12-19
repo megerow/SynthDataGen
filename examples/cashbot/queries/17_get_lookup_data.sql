@@ -1,3 +1,5 @@
+-- question: What text is stored for this lookup category?
+-- dialect: sqlite
 -- proc: _sp_Chatbot_GetLookupData
 -- params: category_name
 -- columns: Body

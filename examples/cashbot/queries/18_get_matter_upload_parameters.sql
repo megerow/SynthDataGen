@@ -1,3 +1,5 @@
+-- question: Which matter fields can be chosen for an upload?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_GetMatterUploadParameters
 -- params: 
 -- columns: ID, FieldName

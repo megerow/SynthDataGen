@@ -240,3 +240,12 @@ def test_the_query_returns_the_declared_columns(demo_db, params, path):
     rows = cursor.fetchall()
     if head.get("may_be_empty") != "true":
         assert rows, f"{path.name} returned no rows for {params['client_code']}"
+
+
+def test_every_reference_query_is_a_valid_example_pair():
+    from synthgen.docs.examples import load
+
+    found = load(EXAMPLE, load_config(CONFIG).schema, load_safety())
+    assert found.problems == []
+    assert len(found.examples) == len(QUERIES)
+    assert all(e.question and e.dialect == "sqlite" for e in found.examples)

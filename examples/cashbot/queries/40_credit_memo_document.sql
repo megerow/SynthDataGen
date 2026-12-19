@@ -1,3 +1,5 @@
+-- question: Which stored document holds this credit memo?
+-- dialect: sqlite
 -- proc: CreditMemoFileCopy (document id lookup, held in Cosmos in the real app)
 -- params: credit_memo_number
 -- columns: CreditMemoNumber, NetDocsId, UserEmail

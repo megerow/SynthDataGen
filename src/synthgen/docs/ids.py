@@ -46,7 +46,7 @@ def default_table_id(full_name: str) -> str:
     return ".".join(part(p) for p in full_name.split(".", 1))
 
 
-def _assign(names: Iterable[str], pins: Mapping[str, str], default) -> dict[str, str]:
+def assign(names: Iterable[str], pins: Mapping[str, str], default) -> dict[str, str]:
     """Give every name an ID: pins first, then defaults in sorted order with ``~n`` on clashes."""
     ordered = sorted(names, key=lambda n: (n.casefold(), n))
     out: dict[str, str] = {}
@@ -72,7 +72,7 @@ def _assign(names: Iterable[str], pins: Mapping[str, str], default) -> dict[str,
 def table_ids(names: Iterable[str], pins: Mapping[str, str] | None = None) -> dict[str, str]:
     """Map each full table name to its ID. Pins that do not fit the format are ignored."""
     good = {k: v for k, v in (pins or {}).items() if isinstance(v, str) and TABLE_ID.match(v)}
-    return _assign(names, good, default_table_id)
+    return assign(names, good, default_table_id)
 
 
 def column_ids(table_id: str, names: Iterable[str],
@@ -80,7 +80,7 @@ def column_ids(table_id: str, names: Iterable[str],
     """Map each column name of one table to its full ID (``<table ID>.<part>``)."""
     good = {k: v for k, v in (pins or {}).items()
             if isinstance(v, str) and COLUMN_PART.match(v)}
-    parts = _assign(names, good, part)
+    parts = assign(names, good, part)
     return {name: f"{table_id}.{p}" for name, p in parts.items()}
 
 

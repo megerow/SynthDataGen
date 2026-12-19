@@ -1,3 +1,5 @@
+-- question: How many hours were worked on this matter each week, and by how many timekeepers?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_GetWorkedHrsByMatter
 -- params: matter_uno, start_date, end_date, user_email
 -- columns: WorkDate, WorkedHrs, AttyCount, TotAttyCount

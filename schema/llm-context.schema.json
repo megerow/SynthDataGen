@@ -13,7 +13,8 @@
     "notice",
     "tables",
     "joins",
-    "glossary"
+    "glossary",
+    "examples"
   ],
   "properties": {
     "schema_version": {
@@ -321,6 +322,52 @@
           },
           "definition": {
             "type": "string"
+          }
+        }
+      }
+    },
+    "examples": {
+      "type": "array",
+      "description": "Question-and-SQL pairs people wrote (the project's queries/ folder), each checked: one read-only query that parses and names only tables in this pack.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "question",
+          "sql",
+          "dialect",
+          "note",
+          "tables"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "sql": {
+            "type": "string"
+          },
+          "dialect": {
+            "enum": [
+              "sqlite",
+              "tsql"
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       }

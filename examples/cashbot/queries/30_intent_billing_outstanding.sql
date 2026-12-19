@@ -1,3 +1,5 @@
+-- question: Which invoices does this client still owe on, oldest first?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_GetResultsByIntent_RAG (BillingOutstanding)
 -- params: client_code, as_of
 -- columns: InvoiceNumber, InvoiceDate, DueDate, TotalAmount, PaidAmount, OutstandingAmount, DaysOutstanding

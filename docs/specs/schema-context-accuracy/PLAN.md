@@ -31,7 +31,7 @@ Approved (owner, 2026-12-18)
       - the `reviewed` table key (config schema and loader), with `sdg:status` and `sdg:origin`
       - default base IRI made from `source_id`
       Tests in `tests/test_docs_ontology.py` (parse with rdflib; reviewed and draft items told apart).
-- [ ] 6. Example queries: `docs/examples.py` (header, sqlglot parse, table check, caps, scope, IDs). Pack
+- [x] 6. Example queries: `docs/examples.py` (header, sqlglot parse, table check, caps, scope, IDs). Pack
       section and JSON `examples`. Add `question:` / `dialect:` lines to the CashBot queries and two or
       three queries to `examples/legal_schema/queries/`. Tests in `tests/test_docs_examples.py` and
       `tests/test_cashbot_example.py`.

@@ -1,3 +1,5 @@
+-- question: Which departments have a name or code containing this text?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_LookupDept
 -- params: text, user_email
 -- columns: DepartmentName, DepartmentCode, DepartmentVal

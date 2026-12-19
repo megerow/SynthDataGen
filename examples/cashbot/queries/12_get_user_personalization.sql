@@ -1,3 +1,5 @@
+-- question: What are this user's chatbot display settings?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_GetUserPersonalization
 -- params: user_email
 -- columns: UserEmailID, IsPreviouslyAskedQVisible, IsAllowedChatEntry

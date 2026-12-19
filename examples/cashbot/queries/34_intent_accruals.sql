@@ -1,3 +1,5 @@
+-- question: How much unbilled time and cost does this client have?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_GetResultsByIntent_RAG (accruals)
 -- params: client_code
 -- columns: ClientCode, ClientName, WIPFees, WIPCost, WIPFeesAndCost

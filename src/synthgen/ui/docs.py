@@ -9,10 +9,12 @@ by the term.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import asdict
 from typing import Any
 
 from synthgen.docs.dictionary import Dictionary, allowed_text, build_dictionary
+from synthgen.docs.examples import Example
 from synthgen.docs.llm_context import estimate_size, to_llm_json, to_llm_markdown
 from synthgen.docs.ontology import OntologyError, build_ontology
 from synthgen.docs.render import to_csv, to_html, to_markdown, to_xlsx
@@ -126,16 +128,18 @@ def scope(schema: Schema, *, schema_name: str | None, around: str | None, depth:
 
 
 def overview(schema: Schema, data: dict, project: str, chosen: list[str], *,
-             adopted: dict | None = None, source_id: str = "") -> dict[str, Any]:
+             adopted: dict | None = None, source_id: str = "",
+             examples: Sequence[Example] = ()) -> dict[str, Any]:
     """The JSON the Documentation tab shows."""
     d = build_dictionary(schema, data, tables=chosen, adopted=adopted)
     turtle = build_ontology(d, project=project, source_id=source_id)
-    pack = to_llm_markdown(d, project=project, source_id=source_id)
+    pack = to_llm_markdown(d, project=project, source_id=source_id, examples=examples)
     too_many = len(chosen) > MAX_ENTITIES
     return {
         "dictionary": asdict(d), "coverage": _coverage(d), "ontology": turtle,
         "pack_size": estimate_size(pack),
-        "pack_json_size": estimate_size(to_llm_json(d, project=project, source_id=source_id)),
+        "pack_json_size": estimate_size(to_llm_json(d, project=project, source_id=source_id,
+                                                    examples=examples)),
         "erd": "" if too_many else build_erd(schema, tables=chosen),
         "erd_truncated": too_many, "tables": chosen,
         "all_tables": sorted(t.full_name for t in schema.tables.values()),
@@ -146,7 +150,8 @@ def overview(schema: Schema, data: dict, project: str, chosen: list[str], *,
 def make_file(fmt: str, schema: Schema, data: dict, project: str, chosen: list[str],
               settings: SafetySettings, *, svg: str | None = None,
               css_href: str | None = None, adopted: dict | None = None, source_id: str = "",
-              include_generation: bool = False) -> tuple[bytes, str, str]:
+              include_generation: bool = False,
+              examples: Sequence[Example] = ()) -> tuple[bytes, str, str]:
     """Make one downloadable file.
 
     Args:
@@ -162,6 +167,7 @@ def make_file(fmt: str, schema: Schema, data: dict, project: str, chosen: list[s
         adopted: The shared settings when ``data`` is a draft (a reviewed mark counts only there).
         source_id: The project's source ID, named in the LLM pack.
         include_generation: Say in the LLM pack how each column is generated.
+        examples: Checked example queries in scope, for the LLM pack.
 
     Returns:
         The content, its media type and a file name.
@@ -199,7 +205,8 @@ def make_file(fmt: str, schema: Schema, data: dict, project: str, chosen: list[s
             raise DocsError(str(exc)) from None
     else:
         body = (to_llm_markdown if fmt == "llm-md" else to_llm_json)(
-            d, project=project, source_id=source_id, include_generation=include_generation)
+            d, project=project, source_id=source_id, include_generation=include_generation,
+            examples=examples)
         if settings.find(body):
             raise DocsError("the schema context matches the blocked-terms list or looks like a "
                             "real identifier, so it was not made; check table and column names")

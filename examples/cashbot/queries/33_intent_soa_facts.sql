@@ -1,3 +1,5 @@
+-- question: What figures does a statement of account or collection letter for this client need?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_GetResultsByIntent_RAG (SOA, collection and reminder templates)
 -- params: client_code, as_of
 -- columns: ClientCode, ClientName, TotalAR, TotalARPast30, LastPaymentDateClient, TranchPaymentLink, AccountManagerName, EmailID, ConfidentialVerbiage

@@ -1,3 +1,5 @@
+-- question: How many hours were worked on each matter, by attorney, department, office or position?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_GetResultsByIntent_RAG (hours worked)
 -- params: start_date, end_date, employee_code, dept_code, office_code, position_name
 -- columns: MatterCode, MatterName, TotalHours, Timekeepers

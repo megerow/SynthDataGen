@@ -1,3 +1,5 @@
+-- question: Where is the stored file for this invoice, and what e-mail goes with it?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_LookupFiles
 -- params: file_number_text, user_email, file_type
 -- columns: BodyEmail, FromEmailID, ToEmailID, SubjectVal, ChatReplyMessage, FilePath, FileNumber

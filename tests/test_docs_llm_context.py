@@ -182,3 +182,29 @@ def test_a_draft_reviewed_mark_counts_only_once_adopted():
     assert next(t for t in not_yet["tables"] if t["name"] == "clients")["status"] == "draft"
     adopted = json.loads(to_llm_json(facts(adopted=FACTS_DATA)))
     assert next(t for t in adopted["tables"] if t["name"] == "clients")["status"] == "reviewed"
+
+
+def test_example_queries_are_in_both_forms():
+    from synthgen.docs.examples import check
+
+    ex = check("active_clients", "-- question: Which clients are active?\n-- note: Live only.\n"
+               "SELECT client_id FROM dbo.clients WHERE status = 'active'", parse_ddl(FACTS_DDL))
+    md = to_llm_markdown(facts(), examples=[ex])
+    assert "## Example queries" in md and "### Which clients are active?" in md
+    assert "Note: Live only." in md
+    assert "```sql\n-- dialect: T-SQL\nSELECT client_id FROM dbo.clients" in md
+    data = json.loads(to_llm_json(facts(), examples=[ex]))
+    jsonschema.validate(data, LLM_CONTEXT_SCHEMA)
+    assert data["examples"] == [{
+        "id": "active_clients", "name": "active_clients", "question": "Which clients are active?",
+        "sql": "SELECT client_id FROM dbo.clients WHERE status = 'active'", "dialect": "tsql",
+        "note": "Live only.", "tables": ["clients"]}]
+    assert json.loads(to_llm_json(facts()))["examples"] == []
+
+
+def test_backticks_in_sql_cannot_close_the_fence():
+    from synthgen.docs.examples import check
+
+    ex = check("q", "-- question: Q?\nSELECT '```' AS x FROM clients", parse_ddl(FACTS_DDL))
+    md = to_llm_markdown(facts(), examples=[ex])
+    assert "````sql\n" in md and "\n````\n" in md

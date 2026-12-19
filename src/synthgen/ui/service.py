@@ -15,6 +15,7 @@ from typing import Any
 from synthgen import exclusion
 from synthgen.config.generators import COMMON_PARAMS, GENERATORS
 from synthgen.config.schema_build import build_config_schema
+from synthgen.docs import examples as docs_examples
 from synthgen.docs.ontology import OntologyError
 from synthgen.erd import ErdError, make_erd
 from synthgen.fsutil import read_script
@@ -366,6 +367,11 @@ class Service:
             adopted = shared if isinstance(shared, dict) else {}
         return {"adopted": adopted, "source_id": project.source_id}
 
+    def _docs_examples(self, name: str, schema: Schema, chosen: list[str]) -> list[Any]:
+        """The project's checked example queries whose tables are all in scope."""
+        found = docs_examples.load(self.workspace.project(name).path, schema, load_safety())
+        return docs_examples.in_scope(found.examples, chosen)
+
     def docs(self, name: str, config: str, *, schema_name: str | None = None,
              around: str | None = None, depth: int = 1) -> dict[str, Any]:
         """The dictionary, ontology preview and sizes for the Documentation tab (this user's draft
@@ -374,6 +380,7 @@ class Service:
         try:
             chosen = docs_files.scope(schema, schema_name=schema_name, around=around, depth=depth)
             return docs_files.overview(schema, data, name, chosen,
+                                       examples=self._docs_examples(name, schema, chosen),
                                        **self._docs_context(name, config))
         except (docs_files.DocsError, OntologyError) as exc:
             raise UiError(str(exc)) from None
@@ -403,6 +410,7 @@ class Service:
             chosen = docs_files.scope(schema, schema_name=schema_name, around=around, depth=depth)
             return docs_files.make_file(fmt, schema, data, name, chosen, load_safety(), svg=svg,
                                         css_href=css_href, include_generation=include_generation,
+                                        examples=self._docs_examples(name, schema, chosen),
                                         **self._docs_context(name, config))
         except docs_files.DocsError as exc:
             raise UiError(str(exc)) from None

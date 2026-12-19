@@ -1,3 +1,5 @@
+-- question: Which questions skip retrieval and go straight to a known intent?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_GetRAGBypass
 -- params: user_email
 -- columns: Id, QuestionVal, UserIntent, UserIntentForLog, IsActive

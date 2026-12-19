@@ -1,3 +1,5 @@
+-- question: Does this client have an approved engagement letter on file?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_GetResultsByIntent_RAG (EngagementLetter)
 -- params: client_code
 -- columns: IsApproved, StatusText, SignedOn, NetDocsId

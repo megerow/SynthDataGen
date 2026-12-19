@@ -1,3 +1,5 @@
+-- question: What is this client's retainer balance?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_GetResultsByIntent_RAG (retainer balance)
 -- params: client_code
 -- columns: ClientCode, RetainerBalance, LastTransactionDate

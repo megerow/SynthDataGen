@@ -249,3 +249,21 @@ def test_a_reviewed_mark_counts_once_the_draft_is_adopted(client, tmp_path):
     assert status["PB.Company"] == "reviewed" and status["PB.Deal"] == "draft"
     turtle = client.get(f"{BASE}/docs/download?config=config.yaml&format=ttl").text
     assert 'sdg:status "reviewed"' in turtle
+
+
+def test_example_queries_in_the_project_reach_the_pack_in_scope(client, tmp_path):
+    folder = Workspace(tmp_path / "workspace").project("Pb").path / "queries"
+    folder.mkdir()
+    (folder / "deals.sql").write_text(
+        "-- question: How many deals does each company have?\n"
+        "SELECT c.CompanyID, COUNT(*) FROM PB.Company c JOIN PB.Deal d "
+        "ON d.CompanyID = c.CompanyID GROUP BY c.CompanyID\n", encoding="utf-8")
+    (folder / "broken.sql").write_text("-- question: Q?\nSELECT * FROM PB.Nowhere\n",
+                                       encoding="utf-8")
+    pack = json.loads(client.get(f"{BASE}/docs/download?config=config.yaml&format=llm-json")
+                      .content)
+    assert [e["name"] for e in pack["examples"]] == ["deals"]
+    assert pack["examples"][0]["tables"] == ["PB.Company", "PB.Deal"]
+    scoped = json.loads(client.get(
+        f"{BASE}/docs/download?config=config.yaml&format=llm-json&schema=HR").content)
+    assert scoped["examples"] == []

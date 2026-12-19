@@ -1,3 +1,5 @@
+-- question: What fees and costs were billed per invoice for this client and matter?
+-- dialect: sqlite
 -- proc: _sp_Get_CreditMemoInfo
 -- params: client_code, matter_code
 -- columns: ClientCode, ClientName, AcctMgrName, CollectAttyName, CollectAttyNumber, MatterCode, InvoiceNumber, InvoiceDate, Costs, Fees

@@ -1,3 +1,5 @@
+-- question: Which clients are on credit hold, and how much do they owe?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_GetResultsByIntent_RAG (ClientType, red hold)
 -- params: as_of
 -- columns: ClientCode, ClientName, CreditStatus, TotalAR
