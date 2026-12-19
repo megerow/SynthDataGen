@@ -126,6 +126,9 @@ def build_parser() -> argparse.ArgumentParser:
     wip = wsub.add_parser("import-project", help="create a new project from an exported zip")
     wip.add_argument("file", type=Path)
     wip.add_argument("--name", help="name for the new project (default: the name in the file)")
+    wip.add_argument("--source-id", help="the ID documentation exports give their source "
+                                         "(default: the one in the file); needed when a copy is "
+                                         "imported beside its original")
     wa = wsub.add_parser("adopt", help="the owner's step: replace a config with a reviewed draft")
     wa.add_argument("name")
     wa.add_argument("config")
@@ -560,7 +563,8 @@ def cmd_workspace(args: argparse.Namespace) -> int:
             except OSError as exc:
                 print(f"error: cannot read {args.file}: {exc.strerror}", file=sys.stderr)
                 return 1
-            result = import_project(workspace, data, args.name, by=current_user())
+            result = import_project(workspace, data, args.name, by=current_user(),
+                                    source_id=args.source_id)
             print(f"created project {result.name!r} in {result.path} ({result.tables} tables, "
                   f"{result.samples} sample file(s))")
             for warning in result.warnings:

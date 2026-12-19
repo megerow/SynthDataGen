@@ -35,7 +35,7 @@ Approved (owner, 2026-12-18)
       section and JSON `examples`. Add `question:` / `dialect:` lines to the CashBot queries and two or
       three queries to `examples/legal_schema/queries/`. Tests in `tests/test_docs_examples.py` and
       `tests/test_cashbot_example.py`.
-- [ ] 7. Bundle: `queries/<name>.sql` and `source_id` in `projectbundle.py`. Export and import run the leak
+- [x] 7. Bundle: `queries/<name>.sql` and `source_id` in `projectbundle.py`. Export and import run the leak
       check, and an import whose `source_id` clashes with another project is refused. Tests in
       `tests/test_projectbundle.py`.
 - [ ] 8. Export manifest and command line:

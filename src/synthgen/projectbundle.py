@@ -16,6 +16,7 @@ Layout of the zip (anything else is refused):
     project.yaml  schema.sql  <config>.yaml
     packs/<file>.yaml
     lists/<file>.txt
+    queries/<name>.sql                example question-and-SQL pairs
     samples/manifest.json  samples/<file>
     pools/<name>.pool.yaml  pools/<name>.<id>.pool.json  pools/seeds/<name>.txt
 """
@@ -71,6 +72,7 @@ ZIP_TIME = (2026, 1, 1, 0, 0, 0)
 _ROOT_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\.ya?ml$")
 _PACK = re.compile(r"^packs/[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\.ya?ml$")
 _LIST = re.compile(r"^lists/[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\.txt$")
+_QUERY = re.compile(r"^queries/[A-Za-z0-9][A-Za-z0-9_-]{0,59}\.sql$")
 _SAMPLE_FILE = re.compile(r"^samples/[A-Za-z0-9][A-Za-z0-9_.-]{0,100}$")
 _POOL_SPEC = re.compile(r"^pools/[A-Za-z][A-Za-z0-9_-]{0,63}\.pool\.yaml$")
 _POOL_FILE = re.compile(r"^pools/[A-Za-z][A-Za-z0-9_-]{0,63}\.[0-9a-f]{12}\.pool\.json$")
@@ -81,9 +83,11 @@ _RESERVED_ROOT = {EXPORT_JSON, "project.yaml", "schema.sql"}
 class BundleError(ValueError):
     """An export or import was refused. ``problems`` lists everything found; nothing was changed."""
 
-    def __init__(self, problems: list[str] | str, *, name_taken: bool = False):
+    def __init__(self, problems: list[str] | str, *, name_taken: bool = False,
+                 source_id_taken: bool = False):
         self.problems = [problems] if isinstance(problems, str) else list(problems)
         self.name_taken = name_taken
+        self.source_id_taken = source_id_taken
         super().__init__("; ".join(self.problems))
 
 
@@ -112,11 +116,14 @@ class ImportResult:
     samples: int = 0
     tables: int = 0
     lists: int = 0
+    queries: int = 0
+    source_id: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {"name": self.name, "warnings": self.warnings,
                 "pools_needing_approval": self.pools_needing_approval,
-                "samples": self.samples, "tables": self.tables, "lists": self.lists}
+                "samples": self.samples, "tables": self.tables, "lists": self.lists,
+                "queries": self.queries, "source_id": self.source_id}
 
 
 def _utc() -> str:
@@ -178,10 +185,12 @@ def export_project(workspace: Workspace, name: str, out: Path, *, by: str = "") 
     except OSError as exc:
         raise BundleError(f"cannot read the DDL file: {exc.strerror}") from None
     entries["schema.sql"] = ddl
-    entries["project.yaml"] = yaml.safe_dump(
-        {"name": project.name, "description": project.manifest.get("description", ""),
-         "ddl": "schema.sql", "configs": list(project.configs)},
-        sort_keys=False, allow_unicode=True).encode("utf-8")
+    meta = {"name": project.name, "description": project.manifest.get("description", ""),
+            "ddl": "schema.sql", "configs": list(project.configs)}
+    if project.source_id_is_set:
+        meta["source_id"] = project.source_id
+    entries["project.yaml"] = yaml.safe_dump(meta, sort_keys=False,
+                                             allow_unicode=True).encode("utf-8")
 
     packs: list[str] = []
     used_lists: set[str] = set()
@@ -213,6 +222,7 @@ def export_project(workspace: Workspace, name: str, out: Path, *, by: str = "") 
         entries[pack] = path.read_bytes()
 
     _export_lists(folder, used_lists, entries, summary)
+    _export_queries(folder, entries, summary)
     _export_samples(folder, entries)
 
     registry = read_registry(folder / "pools") if (folder / "pools").is_dir() else {}
@@ -293,6 +303,23 @@ def _export_lists(folder: Path, used: set[str], entries: dict[str, bytes],
             raise BundleError(f"list file {name!r} is missing")
     if sum(1 for n in entries if n.startswith("lists/")) > lists.MAX_PROJECT_LISTS:
         raise BundleError(f"a project can hold at most {lists.MAX_PROJECT_LISTS} lists")
+
+
+def _export_queries(folder: Path, entries: dict[str, bytes], summary: ExportSummary) -> None:
+    """Add the project's example question-and-SQL pairs. A file with an odd name or over the size
+    limit, and any past the count limit, is left out with a note."""
+    from synthgen.docs import examples
+
+    for path in examples.files(folder):
+        key = f"{examples.QUERY_DIR}/{path.name}"
+        if not _QUERY.match(key) or path.stat().st_size > examples.MAX_FILE_BYTES:
+            summary.notes.append(f"{key} was not exported (unusable name or too large)")
+            continue
+        if sum(1 for n in entries if n.startswith("queries/")) >= examples.MAX_EXAMPLES:
+            summary.notes.append(f"{key} was not exported (a project holds at most "
+                                 f"{examples.MAX_EXAMPLES} example queries)")
+            continue
+        entries[key] = path.read_bytes()
 
 
 def _doc_value(raw: bytes, key: str) -> str:
@@ -419,7 +446,7 @@ def _check_names(entries: dict[str, bytes], configs: list[str]) -> None:
     for name in sorted(entries):
         if name in allowed_root:
             continue
-        if any(p.match(name) for p in (_PACK, _LIST, _SAMPLE_FILE, _POOL_SPEC, _POOL_FILE,
+        if any(p.match(name) for p in (_PACK, _LIST, _QUERY, _SAMPLE_FILE, _POOL_SPEC, _POOL_FILE,
                                        _SEED)):
             continue
         bad.append(f"{name} is not a file a project file may contain")
@@ -445,9 +472,13 @@ def _drop_extra_denylist(text: str) -> tuple[str, bool]:
 
 
 def import_project(workspace: Workspace, data: bytes, new_name: str | None = None, *,
-                   by: str = "", safety: SafetySettings | None = None) -> ImportResult:
+                   by: str = "", safety: SafetySettings | None = None,
+                   source_id: str | None = None) -> ImportResult:
     """Create a new project from an exported file, or raise BundleError listing every problem.
-    The workspace is left exactly as it was unless the whole import succeeds."""
+    The workspace is left exactly as it was unless the whole import succeeds.
+
+    ``source_id`` replaces the one in the file (for a copy imported beside its original). A source
+    ID another project here already uses is refused (``source_id_taken``)."""
     from synthgen.config import check_config
     from synthgen.pools.spec import PoolSpecError, load_pool_spec
     from synthgen.pools.store import PoolError, load_pool
@@ -473,6 +504,18 @@ def import_project(workspace: Workspace, data: bytes, new_name: str | None = Non
     if (workspace.root / name).exists():
         raise BundleError(f"a project named {name!r} already exists here; choose another name",
                           name_taken=True)
+
+    from synthgen.docs.ids import SOURCE_ID, default_source_id
+
+    wanted = (source_id or "").strip() or str(meta.get("source_id") or "").strip()
+    if wanted and not SOURCE_ID.match(wanted):
+        raise BundleError("the source ID must be 3 to 63 characters: lower-case letters, digits "
+                          "and '-', starting with a letter")
+    effective = wanted or default_source_id(name)
+    for other in workspace.list_projects():
+        if other.source_id == effective:
+            raise BundleError(f"project {other.name!r} already uses the source ID {effective!r}; "
+                              "give this project a different source ID", source_id_taken=True)
 
     problems: list[str] = []
     warnings: list[str] = []
@@ -520,6 +563,7 @@ def import_project(workspace: Workspace, data: bytes, new_name: str | None = Non
         for path in sorted(p for p in entries if p.startswith("packs/")):
             atomic_write_text(stage / path, entries[path].decode("utf-8-sig", errors="replace"))
         list_count = _stage_lists(stage, entries, safety, problems)
+        query_count = _stage_queries(stage, entries, safety, problems)
 
         # configs must validate against the DDL, with the normal messages
         if not problems:
@@ -555,6 +599,7 @@ def import_project(workspace: Workspace, data: bytes, new_name: str | None = Non
 
         atomic_write_text(stage / "project.yaml", yaml.safe_dump({
             "name": name, "description": description, "ddl": "schema.sql", "configs": configs,
+            **({"source_id": wanted} if wanted else {}),
             "created_utc": _utc(), "created_with": __version__,
             "imported": {"by": by, "utc": _utc(), "source_sha256": _sha(data),
                          "exported_with": manifest.get("tool_version"), "pools": pools},
@@ -572,7 +617,7 @@ def import_project(workspace: Workspace, data: bytes, new_name: str | None = Non
     _log(workspace, {"action": "import", "project": name, "by": by, "utc": _utc(),
                      "sha256": _sha(data), "pools_needing_approval": pools})
     return ImportResult(name, workspace.root / name, warnings, pools, sample_count,
-                        len(schema.tables), list_count)
+                        len(schema.tables), list_count, query_count, effective)
 
 
 def _stage_lists(stage: Path, entries: dict[str, bytes], safety: SafetySettings,
@@ -596,6 +641,38 @@ def _stage_lists(stage: Path, entries: dict[str, bytes], safety: SafetySettings,
         target = stage / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(entries[path])
+    return len(paths)
+
+
+def _stage_queries(stage: Path, entries: dict[str, bytes], safety: SafetySettings,
+                   problems: list[str]) -> int:
+    """Check every example query in an imported file (size, UTF-8, leak check), then write it to
+    the staging folder. A pair that does not fit the schema is kept: it is shown with its problem
+    in the app and left out of documentation until it is fixed."""
+    from synthgen.docs import examples
+
+    paths = sorted(p for p in entries if p.startswith("queries/"))
+    if len(paths) > examples.MAX_EXAMPLES:
+        problems.append(f"a project holds at most {examples.MAX_EXAMPLES} example queries")
+        return 0
+    for path in paths:
+        data = entries[path]
+        if len(data) > examples.MAX_FILE_BYTES:
+            problems.append(f"{path} is over {examples.MAX_FILE_BYTES // 1024} KB")
+            continue
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            problems.append(f"{path} is not UTF-8 text")
+            continue
+        refs = sorted({hit.ref for hit in safety.find(text)})
+        if refs:
+            problems.append(f"{path}: matches the safety checks ({', '.join(refs)}). A project "
+                            "must hold fictional data only")
+            continue
+        target = stage / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
     return len(paths)
 
 

@@ -77,6 +77,9 @@ export async function projectsScreen(root) {
   const bundleFile = h('input', { type: 'file', required: true, accept: '.zip,application/zip' });
   const bundleName = h('input', { type: 'text', maxlength: 64, placeholder: 'Leave blank to keep the name in the file',
     'aria-label': 'Name for the imported project' });
+  const bundleSourceId = h('input', { type: 'text', maxlength: 63, pattern: '[a-z][a-z0-9-]{2,62}',
+    placeholder: 'Leave blank to keep the source ID in the file',
+    'aria-label': 'Source ID for the imported project' });
   const bundleSubmit = h('button', { type: 'submit', class: 'button',
     title: 'Checks the whole file, then creates a new project. Nothing is changed if anything is wrong.' }, 'Import project file');
   const bundleResult = h('div', { 'aria-live': 'polite' });
@@ -86,6 +89,7 @@ export async function projectsScreen(root) {
       event.preventDefault();
       const data = new FormData();
       data.append('name', bundleName.value.trim());
+      data.append('source_id', bundleSourceId.value.trim());
       data.append('file', bundleFile.files[0]);
       clear(bundleResult);
       bundleSubmit.disabled = true;
@@ -97,6 +101,9 @@ export async function projectsScreen(root) {
         if (info.name_taken) {
           clear(bundleResult, notice('error', 'A project with that name already exists. Type a different name above and import again.'));
           bundleName.focus();
+        } else if (info.source_id_taken) {
+          clear(bundleResult, notice('error', 'Another project here already uses this file’s source ID (the name documentation exports give their source). Type a different source ID above and import again.'));
+          bundleSourceId.focus();
         } else {
           clear(bundleResult, notice('error', h('strong', {}, 'This file was not imported, and nothing was changed. '),
             info.problems && info.problems.length
@@ -123,6 +130,7 @@ export async function projectsScreen(root) {
     'nothing is created. Text pools come in unapproved and must be approved again here.'),
   field('Project file', bundleFile, 'A .zip made by Export this project.'),
   field('Name', bundleName, 'Optional. A project is always created new; an existing name is never overwritten.'),
+  field('Source ID', bundleSourceId, 'Optional. Lower-case letters, digits and dashes. Needed only when importing a copy beside its original.'),
   bundleSubmit);
 
   const done = flash.message ? notice('ok', flash.message) : null;
