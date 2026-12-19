@@ -334,3 +334,28 @@ def test_the_documentation_page_has_the_new_controls(tmp_path):
     assert "/source-id" in project_js and "Source ID" in project_js
     for script in (docs_js, queries_js, project_js):
         assert "innerHTML" not in script and "eval(" not in script
+
+
+def test_an_export_for_mcp_leaves_a_snapshot_that_the_hints_compare(client, tmp_path):
+    project = Workspace(tmp_path / "workspace").project("Pb")
+    assert client.get(f"{BASE}/docs/archive?config=config.yaml").status_code == 200
+    snap = json.loads((project.path / "docs-export-ids.json").read_text(encoding="utf-8"))
+    assert set(snap["tables"]) == {"pb.company", "pb.deal", "hr.person"}
+    assert "description" not in json.dumps(snap)                  # names, IDs and hashes only
+    hints = {h["id"] for h in client.get(f"{BASE}/hints?config=config.yaml").json()["hints"]}
+    assert "renamed-since-export" not in hints and "descriptions" in hints
+    ddl = project.ddl_path.read_text(encoding="utf-8")
+    project.ddl_path.write_text(ddl.replace("HR.Person (PersonID", "HR.Staff (PersonID"),
+                                encoding="utf-8")
+    found = {h["id"]: h for h in client.get(f"{BASE}/hints?config=config.yaml").json()["hints"]}
+    assert "HR.Staff looks like HR.Person renamed: set tables.HR.Staff.id to hr.person" in \
+        found["renamed-since-export"]["why"]
+
+
+def test_the_suggest_column_descriptions_button_uses_the_owner_allowed_task(tmp_path):
+    with make_client(tmp_path, "alice") as client:
+        docs_js = client.get("/static/docs.js").text
+        assist_js = client.get("/static/assist.js").text
+    assert "'Suggest column descriptions (AI)'" in docs_js and "suggestDescriptions(" in docs_js
+    assert "export async function suggestDescriptions" in assist_js
+    assert "assistantAllows('ontology_labels')" in assist_js

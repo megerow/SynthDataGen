@@ -70,13 +70,19 @@ Approved (owner, 2026-12-18)
       - the `source_id` field in project settings, with a warning when it changes after an export
       Update the static and render tests (`tests/test_ui_docs.py` static checks,
       `scripts/check_docs_render.py`).
-- [ ] 11. Hints and AI:
+- [x] 11. Hints and AI:
       - a description-coverage hint
       - a rename hint (diff between the adopted DDL and a newly imported one), which suggests pinning the
         old ID and clears `reviewed` on changed tables
       - version 2 of the `ontology_labels` prompt, and a "Suggest descriptions" button
       Tests in `tests/test_assist_hints.py`, `tests/test_assist_ontology_labels.py` and
       `tests/test_ui_assist.py`, including that no CHECK values, query text or IDs beyond names are sent.
+      Decisions made while building it: the app has no flow for importing a new DDL into an
+      existing project, so the rename hint compares the schema with a snapshot of IDs and table shapes
+      (`docs-export-ids.json`) written at each Download for MCP. It also suggests the pin to set. A
+      `reviewed` mark on a changed table is not cleared automatically, because that would change the
+      user's settings unasked. A `review-stale` hint names those tables, and the user clears or keeps
+      the mark. The assistant may never propose `reviewed` or a pinned `id`.
 - [ ] 12. Export contract: write `docs/export-contract.md` (layout, manifest, pack, ontology conventions,
       `sdg:` vocabulary, query header, ID rules, versioning policy, and a worked example from the legal
       example and the zip layout). Add `tests/test_export_contract.py`: the page's examples validate against the published

@@ -22,6 +22,7 @@ from synthgen.assist.hints import ProjectState, build_hints
 from synthgen.assist.inputs import ChatInputs
 from synthgen.assist.search import search
 from synthgen.assist.service import AssistRefused, make_provider, provider_ready, run_chat
+from synthgen.docs.snapshot import read_snapshot
 from synthgen.fsutil import read_script
 from synthgen.pools.providers import Transport
 from synthgen.safety import load_safety
@@ -62,7 +63,7 @@ def load_project_state(service: Service, pools: PoolService, name: str, config: 
         schema=schema, config=data, config_problems=list(payload["errors"]),
         pools=pools.list_pools(name), has_draft=payload["has_draft"],
         draft_base=project.base_status(service.user, config) if payload["has_draft"] else "same",
-        previewed=previewed)
+        previewed=previewed, exported=read_snapshot(project.path))
 
 
 def project_hints(service: Service, pools: PoolService, name: str, config: str,

@@ -450,7 +450,7 @@ class Service:
         Raises:
             UiError: If an example query is not valid, or the scope or any file is refused.
         """
-        from synthgen.docs import archive
+        from synthgen.docs import archive, snapshot
         from synthgen.docs import export as docs_export
 
         project = self._project_config(name, config)
@@ -473,6 +473,8 @@ class Service:
                   "by": self.user, "utc": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
         with (project.path / DOCS_EXPORT_LOG).open("a", encoding="utf-8", newline="\n") as log:
             log.write(json.dumps(record) + "\n")
+        snapshot.write_snapshot(project.path, snapshot.make_snapshot(inputs.schema, inputs.data,
+                                                                     inputs.source_id))
         return data, archive.MEDIA, archive.archive_name(inputs.source_id)
 
     def add_link(self, name: str, config: str, entry: Any) -> dict[str, Any]:

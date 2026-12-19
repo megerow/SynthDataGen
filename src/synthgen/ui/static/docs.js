@@ -3,7 +3,7 @@
 // here. No data is used. Descriptions are saved to your own draft, like any other setting.
 import { api, busy, clear, errorBox, h, intro, notice, tip, url } from './util.js';
 import { saveFile, sizedSvg } from './erd.js';
-import { assistantAllows, suggestLabels } from './assist.js';
+import { assistantAllows, suggestDescriptions, suggestLabels } from './assist.js';
 import { queriesPanel } from './queries.js';
 
 const memory = {};              // per project and config: the last choices
@@ -74,7 +74,13 @@ export async function docsTab(root, ctx) {
       clear(errors);
       suggestLabels(wanted);
     } }, 'Suggest names and definitions (AI)');
-  assistantAllows('ontology_labels').then((ok) => { suggestBtn.hidden = !ok; });
+  let aiAllowed = false;
+  assistantAllows('ontology_labels').then((ok) => {
+    suggestBtn.hidden = !ok;
+    aiAllowed = ok;
+    document.querySelectorAll('.docs-suggest-cols').forEach((b) => { b.hidden = !ok; });
+  });
+  const COLUMNS_PER_ASK = 10;   // a proposal holds at most ten changes
   const ontology = h('pre', { class: 'erd-text', tabindex: '0' });
   let data = null;
 
@@ -317,7 +323,17 @@ export async function docsTab(root, ctx) {
         await load();
       });
     }));
-    return h('p', { class: 'inline' }, button,
+    const suggest = h('button', { type: 'button', class: 'button secondary btn-sm docs-suggest-cols', hidden: !aiAllowed,
+      title: 'Ask the assistant for short descriptions of up to ten columns of this table that have none. It is sent '
+        + 'table and column names and the descriptions written here, never data, allowed values or example queries. '
+        + 'You decide whether to apply each suggestion.' }, 'Suggest column descriptions (AI)');
+    suggest.addEventListener('click', () => {
+      const blank = table.columns.filter((c) => !c.description).slice(0, COLUMNS_PER_ASK).map((c) => c.name);
+      if (!blank.length) { clear(errors, notice('info', `Every column of ${table.name} already has a description.`)); return; }
+      clear(errors);
+      suggestDescriptions(table.name, blank);
+    });
+    return h('p', { class: 'inline' }, button, suggest,
       h('span', { class: 'muted' }, table.reviewed ? ' Reviewed, in the adopted settings.'
         : marked ? ' Marked in your draft; it counts once the draft is adopted.' : ' Not reviewed: shown as a draft.'));
   }

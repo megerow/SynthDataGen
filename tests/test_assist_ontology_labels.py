@@ -174,3 +174,71 @@ def test_a_proposed_description_that_looks_real_is_flagged_not_applicable():
     assert blocked["ok"] is False
     assert "description of table PB.Deal" in blocked["problems"][0]
     assert "867" not in blocked["problems"][0] and "6789" not in blocked["problems"][0]
+
+
+# --- version 2: column descriptions; never CHECK values, query text, IDs or review marks ----------
+
+CHECKED_DDL = """
+CREATE TABLE PB.Company (CompanyID INT NOT NULL PRIMARY KEY, Name VARCHAR(40) NOT NULL,
+    Stage VARCHAR(12) NOT NULL CHECK (Stage IN ('SeedStageZed', 'GrowthStageZed')),
+    Score INT NULL CHECK (Score BETWEEN 1 AND 98765));
+CREATE TABLE PB.Deal (DealID INT NOT NULL PRIMARY KEY, CompanyID INT NOT NULL);
+"""
+PINNED = {"tables": {"PB.Company": {"id": "pinned-company-zz", "reviewed": True,
+                                    "column_docs": {"Name": {"id": "pinned-name-zz",
+                                                             "description": "Trading name."}}}}}
+
+
+def test_the_prompt_is_version_2_and_covers_column_descriptions():
+    from synthgen.assist.registry import load_prompt
+
+    prompt = load_prompt("ontology_labels")
+    assert prompt.version == 2
+    assert "Suggest column descriptions for table" in prompt.text
+    assert "never invent example values" in prompt.text and "Never propose `reviewed` or `id`" \
+        in prompt.text
+
+
+def test_a_column_description_request_sends_no_check_values_ids_marks_or_queries(audit, tmp_path):
+    ai = FakeAI()
+    question = ask("Suggest column descriptions for table PB.Company: Stage, Score")
+    run_chat("ontology_labels", question,
+             inputs(schema=parse_ddl(CHECKED_DDL), config=PINNED), settings(), ai, audit)
+    sent = ai.calls[0]["system"] + repr(ai.calls[0]["messages"])
+    assert "Stage VARCHAR" in sent and "PB.Company, column Name: Trading name." in sent
+    for never in ("SeedStageZed", "GrowthStageZed", "98765", "pinned-company-zz", "pinned-name-zz",
+                  "SELECT", "sdgdocs", "synthdatagen.invalid"):
+        assert never not in sent, never
+    parts = ctx.build_context(TASKS["ontology_labels"],
+                              inputs(schema=parse_ddl(CHECKED_DDL), config=PINNED), settings())
+    assert [p.id for p in parts] == ["names", "descriptions"]
+    assert not any("reviewed" in p.text.lower() for p in parts)       # the mark is not sent
+
+
+@pytest.mark.parametrize("op", [
+    {"op": "set", "path": ["tables", "PB.Deal", "reviewed"], "value": True},
+    {"op": "set", "path": ["tables", "PB.Deal", "id"], "value": "deal"},
+    {"op": "set", "path": ["tables", "PB.Deal", "column_docs", "DealID", "id"], "value": "x"},
+    {"op": "set", "path": ["tables", "PB.Deal", "column_docs", "DealID"],
+     "value": {"description": "The key.", "id": "x"}},
+    {"op": "set", "path": ["tables", "PB.Deal"], "value": {"label": "Deal", "reviewed": True}},
+    {"op": "delete", "path": ["tables", "PB.Deal", "reviewed"]},
+])
+def test_a_proposal_may_not_mark_reviewed_or_pin_an_id(audit, op):
+    call = ToolCall("t3", "propose_edit", {"ops": [op], "why": "no"})
+    ai = FakeAI(Reply("Here.", (call,), 1, 1))
+    result = run_chat("ontology_labels", ask(), inputs(check_edit=lambda o: {"ok": True}),
+                      settings(), ai, audit)
+    assert [a["type"] for a in result.actions] == ["note"]
+    assert "set by a person" in result.actions[0]["text"]
+
+
+def test_columns_named_id_or_reviewed_may_still_be_described(audit):
+    from synthgen.assist.edits import clean_ops
+
+    ops = [{"op": "set", "path": ["tables", "T", "column_docs", "id"],
+            "value": {"description": "The key."}},
+           {"op": "set", "path": ["tables", "T", "column_docs", "reviewed"],
+            "value": {"description": "Whether a fictional reviewer signed off."}},
+           {"op": "set", "path": ["tables", "T", "columns", "id"], "value": {"generator": "uuid"}}]
+    assert len(clean_ops(ops)) == 3
