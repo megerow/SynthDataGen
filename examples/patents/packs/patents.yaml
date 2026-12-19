@@ -1,0 +1,55 @@
+# A domain pack for the fictional patents example: invented vocabulary, text templates, and
+# identifier formats. Nothing here names a real applicant, inventor, or filing.
+name: patents
+description: Fictional intellectual-property prosecution vocabulary.
+
+templates:
+  applicant_name:
+    start: "<org>"
+    rules:
+      org: ["<prefix> <kind> <suffix>", "<prefix> <kind>"]
+      prefix: [Quantavex, Heliodyne, Marbrook, Tessaral, Norvane, Calderon-Vale, Optrix,
+               Solvane, Brightmoor, Kelvara, Ironmere, Zephyra, Lumenfield, Dravik]
+      kind: [Photonics, Dynamics, Instruments, Materials, Biosystems, Robotics, Energy,
+             Semiconductors, Sensors, Therapeutics]
+      suffix: [Ltd., Inc., GmbH, LLC, S.A., Corp.]
+  patent_title:
+    start: "<title>"
+    rules:
+      title: ["<adj> <thing> for <use>", "<thing> with <feature>", "Method of <action> a <thing>",
+              "<adj> <thing> and method of manufacture"]
+      adj: [Adaptive, Modular, Low-power, Self-calibrating, Compact, Redundant, Wireless,
+            Thermally stable]
+      thing: [sensor assembly, fastening system, cooling apparatus, storage device,
+              signal processor, drive mechanism, optical coupler, battery enclosure]
+      use: [industrial monitoring, portable devices, energy recovery, medical equipment,
+            vehicle control, data transmission]
+      feature: [an integrated heat spreader, a removable cartridge, a sealed housing,
+                a multi-stage filter, an adjustable bracket]
+      action: [assembling, calibrating, aligning, sealing, testing]
+  abstract:
+    start: "<opening> <detail> <closing>"
+    rules:
+      opening: ["A <thing> is described.", "Disclosed is a <thing>.", "The invention relates to a <thing>."]
+      detail: ["The <thing> includes a <part> coupled to a <part>.",
+               "A <part> is arranged to receive a <part>, improving reliability.",
+               "In one embodiment the <part> is movable relative to the <part>."]
+      closing: ["Methods of use are also provided.", "Several variations are described.",
+                "The arrangement reduces manufacturing cost."]
+      thing: [sensor assembly, fastening system, cooling apparatus, storage device,
+              signal processor, drive mechanism]
+      part: [housing, base plate, flexible member, control circuit, sealing ring, support frame,
+             retaining clip, thermal interface]
+  claim_text:
+    start: "<claim>"
+    rules:
+      claim: ["A <thing> comprising: a <part>; and a <part> coupled to the <part>, wherein the <part> is configured to <action>.",
+              "The <thing> of claim 1, wherein the <part> comprises a <material>.",
+              "A method of operating a <thing>, the method comprising <action> the <part>."]
+      thing: [sensor assembly, fastening system, cooling apparatus, storage device, drive mechanism]
+      part: [housing, base plate, flexible member, control circuit, sealing ring, support frame]
+      material: [polymer, aluminum alloy, ceramic, composite laminate]
+      action: [retain the <part>, align the <part>, isolate the <part>, support the <part>]
+
+patterns:
+  application_number: "FX-{n:07d}"

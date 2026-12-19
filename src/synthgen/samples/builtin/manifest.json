@@ -1,0 +1,145 @@
+{
+  "samples": [
+    {
+      "name": "pdf-memo",
+      "type": "pdf",
+      "file": "pdf-memo.pdf",
+      "bytes": 1042,
+      "sha256": "92e5d26eb8a77e7bc4110e4a7be780cf83bd9312ee59d4b366a5105584f16dda",
+      "tags": [
+        "memo",
+        "document"
+      ]
+    },
+    {
+      "name": "pdf-notice",
+      "type": "pdf",
+      "file": "pdf-notice.pdf",
+      "bytes": 906,
+      "sha256": "503aa499f33ba20808077523f24ec16e3b1c84de0510f10753a6c5f490486f0f",
+      "tags": [
+        "notice",
+        "document"
+      ]
+    },
+    {
+      "name": "docx-memo",
+      "type": "docx",
+      "file": "docx-memo.docx",
+      "bytes": 1121,
+      "sha256": "b0481bd2271482b907b702596995eefa2bc617ee7a47925a0650b8400bebd58a",
+      "tags": [
+        "memo",
+        "document"
+      ]
+    },
+    {
+      "name": "docx-notice",
+      "type": "docx",
+      "file": "docx-notice.docx",
+      "bytes": 1054,
+      "sha256": "e139f5ce0ef44d35b0e65481342617cf374ae687d973f1a4a8fd229b85b0691c",
+      "tags": [
+        "notice",
+        "document"
+      ]
+    },
+    {
+      "name": "xlsx-matters",
+      "type": "xlsx",
+      "file": "xlsx-matters.xlsx",
+      "bytes": 1605,
+      "sha256": "3f89eb5842fef840407b76dda940e7fe7cc0e7993ca889ef04d656b160509851",
+      "tags": [
+        "matters",
+        "spreadsheet"
+      ]
+    },
+    {
+      "name": "xlsx-rates",
+      "type": "xlsx",
+      "file": "xlsx-rates.xlsx",
+      "bytes": 1567,
+      "sha256": "29734d93a8ecb8b2dcce7d4021bab0541082238f0d52b70adb7c7f2e9f4b794a",
+      "tags": [
+        "rates",
+        "spreadsheet"
+      ]
+    },
+    {
+      "name": "txt-memo",
+      "type": "txt",
+      "file": "txt-memo.txt",
+      "bytes": 406,
+      "sha256": "8cf853bdf97a706bc6d636da2db95dcd0ca372e7b44e554b7928742835578fef",
+      "tags": [
+        "memo",
+        "text"
+      ]
+    },
+    {
+      "name": "txt-notice",
+      "type": "txt",
+      "file": "txt-notice.txt",
+      "bytes": 280,
+      "sha256": "d809d1432aa09b2c1df23b6903af3aac78aeb4383b473b395c06eb99270802ce",
+      "tags": [
+        "notice",
+        "text"
+      ]
+    },
+    {
+      "name": "csv-matters",
+      "type": "csv",
+      "file": "csv-matters.csv",
+      "bytes": 162,
+      "sha256": "c8e6e1aa68a6e8a33eb2b596585dfe2390b2123c0791f7af1c8ff8798896d1c7",
+      "tags": [
+        "matters",
+        "spreadsheet"
+      ]
+    },
+    {
+      "name": "rtf-memo",
+      "type": "rtf",
+      "file": "rtf-memo.rtf",
+      "bytes": 484,
+      "sha256": "55bfed2f543532d83c95fa91527b8bea9fe799b6d7022fc10b1ccd1af329d0c6",
+      "tags": [
+        "memo",
+        "document"
+      ]
+    },
+    {
+      "name": "eml-status",
+      "type": "eml",
+      "file": "eml-status.eml",
+      "bytes": 389,
+      "sha256": "8fb4de4a0bf2bc96ef2f4509403f7d45fdb34b402d89945f8f332ff5f2091b92",
+      "tags": [
+        "email",
+        "status"
+      ]
+    },
+    {
+      "name": "png-gradient",
+      "type": "png",
+      "file": "png-gradient.png",
+      "bytes": 4195,
+      "sha256": "f9d69f34b6e0d6fa4c216ab71956c58ef6265f5ee9ba018dee7861186d7d5a5a",
+      "tags": [
+        "image"
+      ]
+    },
+    {
+      "name": "bmp-gradient",
+      "type": "bmp",
+      "file": "bmp-gradient.bmp",
+      "bytes": 3126,
+      "sha256": "14fbf5e792f7a3a4b1da74c63e5779dd829b64604f4d4ec49577d9bbe1afcfe2",
+      "tags": [
+        "image"
+      ]
+    }
+  ]
+}

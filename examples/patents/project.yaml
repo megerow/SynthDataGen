@@ -1,0 +1,4 @@
+name: Example-Patents
+description: Fictional patent-portfolio schema, showing a second, non-billing domain.
+ddl: schema.sql
+configs: [config.yaml]

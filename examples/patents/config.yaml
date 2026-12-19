@@ -1,0 +1,87 @@
+# yaml-language-server: $schema=../../schema/config.schema.json
+# A hand-tuned config for the fictional patents schema (started with `synthgen init`).
+# All names, numbers, and text are invented. It uses a domain pack (packs/patents.yaml).
+version: 1
+seed: 20261201
+
+schema:
+  ddl: schema.sql
+
+packs: [packs/patents.yaml]
+
+volumes:
+  applicants: 30
+  inventors: 80
+  applications: 120
+  application_inventors: 260
+  claims: 900
+  office_actions: 220
+  fees: 400
+
+tables:
+  applicants:
+    columns:
+      legal_name: {generator: text, template: applicant_name}
+      country: {generator: country_code}
+      contact_email: {generator: email, null_rate: 0.2}
+  inventors:
+    columns:
+      full_name: {generator: person_name}
+      city: {generator: city_name, null_rate: 0.1}
+      email: {generator: email, null_rate: 0.3}
+  applications:
+    columns:
+      application_number: {generator: pattern, ref: application_number}
+      title: {generator: text, template: patent_title}
+      abstract: {generator: text, template: abstract, null_rate: 0.1}
+      filing_date: {generator: date_range, start: "2015-01-01", end: "2024-06-30"}
+      publication_date:
+        {generator: date_offset, from: filing_date, min_days: 540, max_days: 560,
+         not_after: "2025-06-30", null_rate: 0.4}
+      grant_date:
+        {generator: date_offset, from: filing_date, min_days: 700, max_days: 1800,
+         not_after: "2025-06-30", null_rate: 0.6}
+      claim_count:
+        {generator: aggregate, function: count, table: claims, fk: fk_claim_app}
+  application_inventors:
+    columns:
+      sequence_no: {generator: int_range, min: 1, max: 4}
+  claims:
+    columns:
+      claim_number: {generator: int_range, min: 1, max: 40}
+      claim_text: {generator: text, template: claim_text}
+      is_independent: {generator: boolean, true_probability: 0.2}
+  office_actions:
+    columns:
+      mailed_on:
+        {generator: date_offset, from: application.filing_date, via: {application: fk_oa_app},
+         min_days: 200, max_days: 1200, not_after: "2025-06-30"}
+      response_due_on: {generator: date_offset, from: mailed_on, min_days: 90, max_days: 180}
+  fees:
+    columns:
+      fee_type:
+        generator: choice
+        values: {filing: 0.3, search: 0.2, examination: 0.2, issue: 0.15, maintenance: 0.15}
+      amount: {generator: decimal_range, min: 60, max: 2000}
+      paid_on:
+        {generator: date_offset, from: application.filing_date, via: {application: fk_fee_app},
+         min_days: 0, max_days: 1500, not_after: "2025-06-30", null_rate: 0.15}
+
+rules:
+  - name: grant_date_means_granted
+    table: applications
+    expression: grant_date IS NULL OR status = 'granted'
+    description: Only granted applications have a grant date.
+  - name: granted_has_grant_date
+    table: applications
+    expression: status <> 'granted' OR grant_date IS NOT NULL
+    description: A granted application has a grant date.
+
+edge_cases:
+  rate: 0.01
+  kinds: [null_value, long_string, unicode, boundary_date]
+
+presets:
+  demo:
+    description: A small set for demos.
+    volume_scale: 0.2

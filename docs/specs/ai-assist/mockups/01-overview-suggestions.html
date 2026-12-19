@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overview with suggestions</title>
+<link rel="stylesheet" href="../../../../src/synthgen/ui/static/bootstrap.min.css"><link rel="stylesheet" href="../../../../src/synthgen/ui/static/app.css">
+<link rel="stylesheet" href="assist.css"></head>
+<body class="">
+<div class="shell">
+<header class="topbar"><a href="#" class="brand">SynthDataGen</a><nav><a href="#" class="current">Projects</a><a href="#" class="">Review</a><a href="#" class="">Samples</a><a href="#" class="">Safety</a><a href="#" class="">Help</a></nav><div class="searchbox"><input type="search" class="form-control form-control-sm" placeholder="Search the guide…"></div><span class="who">demo.analyst · v0.1.0</span></header>
+<div class="banner">All data here is fictional. Nothing is read from, or sent to, any real system unless you choose to load into an approved sandbox database.</div>
+<main id="main"><div class="crumbs"><a href="#">Projects</a> / <strong>Example-Legal</strong> <span class="badge rounded-pill text-bg-warning">draft</span><button class="btn btn-outline-primary btn-sm askbtn" style="margin-left:auto"><span class="spark"></span>Ask</button></div><p class="muted" style="margin:.1rem 0 0">A fictional law-firm schema for demos.</p><div class="nav nav-pills tabs" role="tablist"><button role="tab" class="nav-link active">Overview</button><button role="tab" class="nav-link">Settings</button><button role="tab" class="nav-link">Rules</button><button role="tab" class="nav-link">Text pools</button><button role="tab" class="nav-link">Samples</button><button role="tab" class="nav-link">Preview</button><button role="tab" class="nav-link">Run</button><button role="tab" class="nav-link">History</button><button role="tab" class="nav-link">My changes</button></div>
+<div class="howto"><span class="howto-icon">i</span><div><strong>Where to start. </strong>This page shows what was read from your schema.</div></div>
+<section class="panel"><h2 style="font-size:1.15rem">Suggestions <span class="muted" style="font-size:.8rem;font-weight:400">· worked out from your project, no AI needed</span></h2>
+<ul class="hints">
+<li class="hint"><span class="dot bad"></span><div><strong>3 columns have no way to be filled.</strong><span class="why">matters.status, matters.practice_code and invoices.currency need a generator.</span></div><a class="btn btn-outline-primary btn-sm go" href="#">Open Settings › Columns</a></li>
+<li class="hint"><span class="dot warn"></span><div><strong>The text pool matter_blurbs has not been approved.</strong><span class="why">A column that uses it will not validate until an approver approves it.</span></div><a class="btn btn-outline-primary btn-sm go" href="#">Open Text pools</a></li>
+<li class="hint"><span class="dot info"></span><div><strong>You have not built a preview yet.</strong><span class="why">A preview shows a small sample and runs the six checks.</span></div><a class="btn btn-outline-primary btn-sm go" href="#">Open Preview</a></li>
+<li class="hint"><span class="dot info"></span><div><strong>client_contacts.client_id looks like a link to clients.</strong><span class="why">The DDL has no foreign key for it. Declare the link so contacts get real clients.</span></div><a class="btn btn-outline-primary btn-sm go" href="#">Open Settings › Relationships</a></li>
+</ul></section>
+<section class="panel faint"><h2 style="font-size:1.15rem">What was read from your schema</h2><p class="muted">12 tables · 71 columns · 14 foreign keys · everything understood.</p></section></main></div><div class="mock-flag">Mockup 1 · Phase 1 (no AI)</div></body></html>

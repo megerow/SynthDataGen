@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=../../schema/config.schema.json
+# A small project built from SSMS-generated DDL (IDENTITY keys, CLUSTERED keys, ALTER ... ADD).
+# All figures and names are invented.
+version: 1
+seed: 42
+
+schema:
+  ddl: schema.sql
+
+volumes:
+  Accounts: 20
+  Entries: 120
+
+tables:
+  Accounts:
+    columns:
+      AccountName: {generator: company_name}
+      Balance: {generator: decimal_range, min: 0, max: 100000}
+      OpenedOn: {generator: date_range, start: "2015-01-01", end: "2024-12-31"}
+      Notes: {generator: text, template: generic, null_rate: 0.5}
+  Entries:
+    columns:
+      Amount: {generator: decimal_range, min: 1, max: 5000}
+      PostedOn: {generator: date_range, start: "2020-01-01", end: "2025-06-30"}
+      Kind: {generator: choice, values: [debit, credit]}

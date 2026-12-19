@@ -1,0 +1,18 @@
+# Spec for a text pool of matter descriptions (fictional). Build it with:
+#   synthgen pool build examples/legal_schema/pools/matter_descriptions.pool.yaml
+# Then READ A SAMPLE of the result and approve it:
+#   synthgen pool approve examples/legal_schema/pools/<file>.pool.json --by "Your Name"
+name: matter_descriptions
+provider: ollama          # azure_openai | anthropic | ollama (credentials come from the environment)
+model: llama3.1:8b        # Ollama: must match the locked Llama 3 allowlist
+items: 300
+per_request: 10
+max_requests: 120
+temperature: 0.9
+min_length: 40
+max_length: 400
+seed_file: seeds/matter_descriptions.txt
+instruction: |
+  Write short descriptions of legal matters handled by a fictional law firm for fictional
+  corporate clients. Vary the client type, industry, and kind of work. Each description is one
+  or two sentences.

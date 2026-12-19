@@ -1,0 +1,2097 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://synthdatagen.invalid/config.schema.json",
+  "title": "SynthDataGen config",
+  "description": "Configuration for one synthetic dataset. Contains no real data.",
+  "type": "object",
+  "required": [
+    "version",
+    "seed",
+    "schema",
+    "volumes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1,
+      "description": "Config format version."
+    },
+    "seed": {
+      "type": "integer",
+      "description": "Master seed. Same seed + config = same dataset."
+    },
+    "schema": {
+      "type": "object",
+      "description": "Where the database structure comes from.",
+      "required": [
+        "ddl"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ddl": {
+          "type": "string",
+          "description": "T-SQL DDL file, relative to this config."
+        },
+        "added": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Tables and columns added in the settings, on top of the DDL file (or instead of it, in a project that starts blank). They behave like any other table or column, and are written out by Download DDL.",
+          "properties": {
+            "tables": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "required": [
+                  "columns"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "columns": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "type"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$",
+                          "description": "Column name: letters, digits and underscores."
+                        },
+                        "type": {
+                          "enum": [
+                            "INT",
+                            "BIGINT",
+                            "SMALLINT",
+                            "TINYINT",
+                            "BIT",
+                            "DECIMAL",
+                            "NUMERIC",
+                            "MONEY",
+                            "FLOAT",
+                            "REAL",
+                            "CHAR",
+                            "VARCHAR",
+                            "NCHAR",
+                            "NVARCHAR",
+                            "DATE",
+                            "DATETIME",
+                            "DATETIME2",
+                            "SMALLDATETIME",
+                            "TIME",
+                            "UNIQUEIDENTIFIER"
+                          ],
+                          "description": "A SQL type the generators understand."
+                        },
+                        "length": {
+                          "oneOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 4000
+                            },
+                            {
+                              "const": "MAX"
+                            }
+                          ],
+                          "description": "Size of a text column (default 50), or MAX."
+                        },
+                        "precision": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 38,
+                          "description": "Digits of a DECIMAL or NUMERIC column (default 18)."
+                        },
+                        "scale": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 38,
+                          "description": "Digits after the point (default 2; 0 if only a precision)."
+                        },
+                        "nullable": {
+                          "type": "boolean",
+                          "description": "May be empty (default true)."
+                        },
+                        "default": {
+                          "type": "string",
+                          "description": "A number, a quoted string, NULL, GETDATE(), GETUTCDATE(), SYSDATETIME(), SYSUTCDATETIME() or NEWID()."
+                        },
+                        "identity": {
+                          "type": "boolean",
+                          "description": "A counting whole-number column (new tables only)."
+                        }
+                      }
+                    }
+                  },
+                  "primary_key": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "unique": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "links": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "columns",
+                        "references"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "columns": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "references": {
+                          "type": "object",
+                          "required": [
+                            "table",
+                            "columns"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "table": {
+                              "type": "string"
+                            },
+                            "columns": {
+                              "type": "array",
+                              "minItems": 1,
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "description": "Foreign keys, written to the script like any other."
+                  }
+                }
+              },
+              "description": "New tables, keyed by Name or schema.Name."
+            },
+            "columns": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "type"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$",
+                      "description": "Column name: letters, digits and underscores."
+                    },
+                    "type": {
+                      "enum": [
+                        "INT",
+                        "BIGINT",
+                        "SMALLINT",
+                        "TINYINT",
+                        "BIT",
+                        "DECIMAL",
+                        "NUMERIC",
+                        "MONEY",
+                        "FLOAT",
+                        "REAL",
+                        "CHAR",
+                        "VARCHAR",
+                        "NCHAR",
+                        "NVARCHAR",
+                        "DATE",
+                        "DATETIME",
+                        "DATETIME2",
+                        "SMALLDATETIME",
+                        "TIME",
+                        "UNIQUEIDENTIFIER"
+                      ],
+                      "description": "A SQL type the generators understand."
+                    },
+                    "length": {
+                      "oneOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 4000
+                        },
+                        {
+                          "const": "MAX"
+                        }
+                      ],
+                      "description": "Size of a text column (default 50), or MAX."
+                    },
+                    "precision": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 38,
+                      "description": "Digits of a DECIMAL or NUMERIC column (default 18)."
+                    },
+                    "scale": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 38,
+                      "description": "Digits after the point (default 2; 0 if only a precision)."
+                    },
+                    "nullable": {
+                      "type": "boolean",
+                      "description": "May be empty (default true)."
+                    },
+                    "default": {
+                      "type": "string",
+                      "description": "A number, a quoted string, NULL, GETDATE(), GETUTCDATE(), SYSDATETIME(), SYSUTCDATETIME() or NEWID()."
+                    },
+                    "identity": {
+                      "type": "boolean",
+                      "description": "A counting whole-number column (new tables only)."
+                    }
+                  }
+                }
+              },
+              "description": "Extra columns for tables the DDL defines, keyed by table. Each must be nullable or have a default."
+            }
+          }
+        },
+        "break_fks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Foreign-key names to fill in a second pass; use to break a cycle between tables. Columns must be nullable."
+        },
+        "declared_fks": {
+          "type": "array",
+          "description": "Parent/child links the DDL does not state as FOREIGN KEY constraints. They steer generation only: parents are generated first and each child picks an existing parent. They are never written to a CREATE TABLE.",
+          "items": {
+            "type": "object",
+            "required": [
+              "table",
+              "columns",
+              "references"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "table": {
+                "type": "string",
+                "description": "The child table (Name or schema.Name)."
+              },
+              "columns": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string"
+                },
+                "description": "Child columns holding the link."
+              },
+              "references": {
+                "type": "object",
+                "required": [
+                  "table",
+                  "columns"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "table": {
+                    "type": "string",
+                    "description": "The parent table."
+                  },
+                  "columns": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Parent columns, in order."
+                  }
+                }
+              },
+              "name": {
+                "type": "string",
+                "description": "Optional name, for break_fks, via and aggregate. Generated when absent."
+              }
+            }
+          },
+          "examples": [
+            [
+              {
+                "table": "company_contact",
+                "columns": [
+                  "company_id"
+                ],
+                "references": {
+                  "table": "company",
+                  "columns": [
+                    "company_id"
+                  ]
+                }
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "exclude_tables": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Tables to leave out of the project: not generated, not loaded, not documented or drawn. Use Name or schema.Name. A table other included tables point to can only be left out together with those tables. The DDL is not changed, and settings kept for an excluded table are ignored, not deleted.",
+      "examples": [
+        [
+          "RequestType_backup_2026_09_24"
+        ]
+      ]
+    },
+    "default_volume": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Row count for tables not listed in `volumes`."
+    },
+    "volumes": {
+      "type": "object",
+      "description": "Rows to generate per table.",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "load": {
+      "type": "object",
+      "description": "Settings for loading into a database.",
+      "additionalProperties": false,
+      "properties": {
+        "skip_tables": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Tables a load leaves out entirely: not created, not emptied, not loaded. Use Name or schema.Name. A table other loaded tables point to can only be skipped together with those tables.",
+          "examples": [
+            [
+              "RequestType_backup_2026_09_24"
+            ]
+          ]
+        }
+      }
+    },
+    "packs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Domain packs: YAML files of this project's own fictional vocabulary, text templates, and identifier formats."
+    },
+    "presets": {
+      "type": "object",
+      "description": "Named run settings, e.g. a small demo set. Choose one with --preset NAME; nothing else in this file changes.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Use this seed instead of the config's."
+          },
+          "volume_scale": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Multiply every table's row count."
+          },
+          "volumes": {
+            "type": "object",
+            "description": "Exact row counts for some tables (applied after volume_scale).",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "edge_rate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Use this edge-case rate."
+          }
+        }
+      }
+    },
+    "tables": {
+      "type": "object",
+      "description": "Per-table overrides, keyed by table name.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "What this table holds, in plain words (fictional wording only, never real client or matter text). Used in the data dictionary and ontology."
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Short concept name for the table, e.g. Company."
+          },
+          "exclude_columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Columns of this table to leave out of the project: not generated, not written, not documented or drawn. Only columns the database can fill itself (empty or with a default) and that no key, constraint or rule uses. Settings for them are kept and ignored.",
+            "examples": [
+              [
+                "LastModifiedBy"
+              ]
+            ]
+          },
+          "column_docs": {
+            "type": "object",
+            "description": "Plain-word description and label per column, keyed by column name. Documentation only: it changes nothing about generation.",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "description": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 120
+                }
+              }
+            }
+          },
+          "columns": {
+            "type": "object",
+            "description": "Generator per column, keyed by column name.",
+            "additionalProperties": {
+              "type": "object",
+              "description": "How to generate one column.",
+              "required": [
+                "generator"
+              ],
+              "properties": {
+                "generator": {
+                  "enum": [
+                    "aggregate",
+                    "billing_code",
+                    "boolean",
+                    "choice",
+                    "city_name",
+                    "company_name",
+                    "constant",
+                    "country_code",
+                    "date_offset",
+                    "date_range",
+                    "decimal_range",
+                    "email",
+                    "filename",
+                    "foreign_key",
+                    "gender",
+                    "given_name",
+                    "int_range",
+                    "last_name",
+                    "listed",
+                    "matter_title",
+                    "office_name",
+                    "pattern",
+                    "person_name",
+                    "phone",
+                    "practice_area",
+                    "sample_file",
+                    "sequence",
+                    "text",
+                    "uuid"
+                  ]
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "aggregate"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "aggregate"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      },
+                      "function": {
+                        "enum": [
+                          "sum",
+                          "count",
+                          "min",
+                          "max",
+                          "avg"
+                        ],
+                        "description": "How to combine the child rows."
+                      },
+                      "table": {
+                        "type": "string",
+                        "description": "The child table."
+                      },
+                      "fk": {
+                        "type": "string",
+                        "description": "Name of the foreign key on the child table that points at this table."
+                      },
+                      "expression": {
+                        "type": "string",
+                        "description": "What to aggregate, over the child's columns (e.g. hours * rate). Not needed for count.",
+                        "examples": [
+                          "amount",
+                          "hours * rate"
+                        ]
+                      },
+                      "empty": {
+                        "enum": [
+                          "zero",
+                          "null_value"
+                        ],
+                        "default": "zero",
+                        "description": "Value for a row with no children."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "function",
+                      "table",
+                      "fk"
+                    ]
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "billing_code"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "billing_code"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "boolean"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "boolean"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      },
+                      "true_probability": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0.5,
+                        "description": "The chance of true, from 0 to 1."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "choice"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "choice"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      },
+                      "values": {
+                        "description": "A list of values (equal odds) or a map of value to positive weight. Give this or `values_file`.",
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "minItems": 1
+                          },
+                          {
+                            "type": "object",
+                            "minProperties": 1,
+                            "additionalProperties": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            }
+                          }
+                        ]
+                      },
+                      "values_file": {
+                        "type": "string",
+                        "pattern": "^lists/[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\\.txt$",
+                        "description": "A text file in the project's lists folder, one value per line (a trailing number after a tab or comma is a weight). For a text column. Give this or `values`.",
+                        "examples": [
+                          "lists/job_titles.txt"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "city_name"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "city_name"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "company_name"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "company_name"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "constant"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "constant"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      },
+                      "value": {
+                        "description": "The constant value."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "value"
+                    ]
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "country_code"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "country_code"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "date_offset"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "date_offset"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      },
+                      "from": {
+                        "type": "string",
+                        "description": "Source date: a column name, or alias.column.",
+                        "examples": [
+                          "opened_on",
+                          "client.opened_on"
+                        ]
+                      },
+                      "min_days": {
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Fewest days after the source date (negative for before)."
+                      },
+                      "max_days": {
+                        "type": "integer",
+                        "default": 365,
+                        "description": "Most days after the source date."
+                      },
+                      "not_after": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Latest allowed date (e.g. today)."
+                      },
+                      "distribution": {
+                        "type": "string",
+                        "description": "Name of an entry under `distributions`."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "from"
+                    ]
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "date_range"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "date_range"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      },
+                      "start": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The earliest date (YYYY-MM-DD)."
+                      },
+                      "end": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The latest date (YYYY-MM-DD)."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "start",
+                      "end"
+                    ]
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "decimal_range"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "decimal_range"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      },
+                      "min": {
+                        "type": "number",
+                        "description": "Lowest value."
+                      },
+                      "max": {
+                        "type": "number",
+                        "description": "Highest value."
+                      },
+                      "scale": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10,
+                        "default": 2,
+                        "description": "Digits after the decimal point."
+                      },
+                      "distribution": {
+                        "type": "string",
+                        "description": "Name of an entry under `distributions`."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "min",
+                      "max"
+                    ]
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "email"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "email"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      },
+                      "domain": {
+                        "type": "string",
+                        "default": "example.com",
+                        "description": "The domain after the @. Keep it a reserved one."
+                      },
+                      "first_name": {
+                        "type": "string",
+                        "description": "A text column of this table holding the first name. Give this and `last_name` to build the address from the row's own names.",
+                        "examples": [
+                          "first_name"
+                        ]
+                      },
+                      "last_name": {
+                        "type": "string",
+                        "description": "A text column of this table holding the last name. Give this and `first_name` together.",
+                        "examples": [
+                          "last_name"
+                        ]
+                      },
+                      "first_chars": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Use only the first N characters of the first name (1 gives j). Default: all of it."
+                      },
+                      "last_chars": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Use only the first N characters of the last name. Default: all of it."
+                      },
+                      "format": {
+                        "enum": [
+                          "first.last",
+                          "first_last",
+                          "first-last",
+                          "firstlast",
+                          "last.first",
+                          "last_first",
+                          "lastfirst"
+                        ],
+                        "default": "first.last",
+                        "description": "The order and separator of the two name parts."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "filename"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "filename"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      },
+                      "extension": {
+                        "type": "string",
+                        "examples": [
+                          "pdf"
+                        ],
+                        "description": "Use this one file type for every name, e.g. pdf (no dot)."
+                      },
+                      "extensions": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "minItems": 1,
+                        "description": "Several file types, picked at random, without the dot. Default: pdf, docx, xlsx, txt.",
+                        "examples": [
+                          [
+                            "pdf",
+                            "docx"
+                          ]
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "foreign_key"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "foreign_key"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      },
+                      "distribution": {
+                        "type": "string",
+                        "description": "Name of an entry under `distributions`."
+                      },
+                      "match": {
+                        "type": "string",
+                        "description": "Only pick parents satisfying this condition. The candidate parent is `candidate`; other parents come from `via` aliases; bare names are this table's columns.",
+                        "examples": [
+                          "candidate.client_id = invoice.client_id"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "gender"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "gender"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      },
+                      "male": {
+                        "type": "string",
+                        "default": "Male",
+                        "description": "Label for male rows, for example M."
+                      },
+                      "female": {
+                        "type": "string",
+                        "default": "Female",
+                        "description": "Label for female rows, for example F."
+                      },
+                      "male_share": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0.5,
+                        "description": "Share of rows that are male (0 to 1)."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "given_name"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "given_name"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      },
+                      "gender": {
+                        "type": "string",
+                        "description": "A column of this table that uses the `gender` generator. The name then matches that column's value in the same row.",
+                        "examples": [
+                          "gender"
+                        ]
+                      },
+                      "initial": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Return only the first letter, as one capital letter (for a middle-initial column)."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "int_range"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "int_range"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      },
+                      "min": {
+                        "type": "integer",
+                        "description": "Lowest value."
+                      },
+                      "max": {
+                        "type": "integer",
+                        "description": "Highest value (included)."
+                      },
+                      "distribution": {
+                        "type": "string",
+                        "description": "Name of an entry under `distributions`."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "min",
+                      "max"
+                    ]
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "last_name"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "last_name"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "listed"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "listed"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      },
+                      "values": {
+                        "type": "array",
+                        "minItems": 1,
+                        "description": "The values, one per row, in order. The table needs no more rows than there are values. Dates are written YYYY-MM-DD."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "values"
+                    ]
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "matter_title"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "matter_title"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "office_name"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "office_name"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "pattern"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "pattern"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      },
+                      "pattern": {
+                        "type": "string",
+                        "examples": [
+                          "C-{n:06d}"
+                        ]
+                      },
+                      "ref": {
+                        "type": "string",
+                        "description": "Name of an identifier pattern defined by a pack."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "person_name"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "person_name"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "phone"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "phone"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "practice_area"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "practice_area"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "sample_file"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "sample_file"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      },
+                      "types": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "enum": [
+                            "pdf",
+                            "docx",
+                            "xlsx",
+                            "txt",
+                            "csv",
+                            "rtf",
+                            "eml",
+                            "png",
+                            "jpg",
+                            "gif",
+                            "bmp"
+                          ]
+                        },
+                        "description": "File types to use, picked at random (for example [\"pdf\", \"xlsx\"]). Default: every sample.",
+                        "examples": [
+                          [
+                            "pdf",
+                            "xlsx"
+                          ]
+                        ]
+                      },
+                      "samples": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Use these named samples instead of choosing by type."
+                      },
+                      "tags": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Use only samples that have at least one of these tags (for example [\"memo\"], or [\"project\"] for this project's own files). Tags are set when a sample is added; built-in, shared and project also work as tags.",
+                        "examples": [
+                          [
+                            "memo"
+                          ],
+                          [
+                            "project"
+                          ]
+                        ]
+                      },
+                      "follow": {
+                        "type": "string",
+                        "description": "A text column of the same table holding a file name. Each row gets a sample of the type its extension names, so a .pdf name always gets PDF bytes."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "sequence"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "sequence"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      },
+                      "start": {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "The first number."
+                      },
+                      "step": {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "How much each row adds to the one before."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "text"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "text"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      },
+                      "mode": {
+                        "enum": [
+                          "template",
+                          "pool"
+                        ],
+                        "default": "template",
+                        "description": "template (the default) or pool (an approved AI text pool)."
+                      },
+                      "template": {
+                        "type": "string",
+                        "description": "Template name (mode: template)."
+                      },
+                      "pool": {
+                        "type": "string",
+                        "description": "Text pool name (mode: pool)."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "generator": {
+                        "const": "uuid"
+                      }
+                    },
+                    "required": [
+                      "generator"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "generator": {
+                        "const": "uuid"
+                      },
+                      "null_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0,
+                        "description": "Share of rows set to NULL. Only for nullable columns."
+                      },
+                      "via": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Parent rows this generator can read: alias -> name of a foreign key on this table (used by `match` and parent-relative dates)."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              ]
+            }
+          },
+          "rows": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Fixed rows: exactly these rows, in this order, each a map of column to value. The table's row count is the length of this list (it ignores volume_scale and presets). Columns you leave out are generated as usual. Use for lookup tables.",
+            "items": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "distributions": {
+      "type": "object",
+      "description": "Named distributions, referenced from generators. Use cleared, aggregate figures only (ranges, medians, percentiles).",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "enum": [
+              "lognormal",
+              "normal",
+              "uniform"
+            ]
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "lognormal"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "then": {
+              "properties": {
+                "type": {
+                  "const": "lognormal"
+                },
+                "median": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "p90": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              },
+              "required": [
+                "median",
+                "p90"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "normal"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "then": {
+              "properties": {
+                "type": {
+                  "const": "normal"
+                },
+                "mean": {
+                  "type": "number"
+                },
+                "stddev": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              },
+              "required": [
+                "mean",
+                "stddev"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "uniform"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "then": {
+              "properties": {
+                "type": {
+                  "const": "uniform"
+                },
+                "min": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      }
+    },
+    "rules": {
+      "type": "array",
+      "description": "Row-level business rules every generated row must satisfy.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "table",
+          "expression"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Unique rule name."
+          },
+          "table": {
+            "type": "string"
+          },
+          "expression": {
+            "type": "string",
+            "description": "T-SQL predicate over this table's columns, as in a CHECK constraint.",
+            "examples": [
+              "closed_on IS NULL OR closed_on >= opened_on"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "via": {
+            "type": "object",
+            "description": "Parent rows this rule can read: alias -> name of a foreign key on `table`. The expression then uses `alias.column`.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "edge_cases": {
+      "type": "object",
+      "description": "Deliberately awkward values injected into a share of rows.",
+      "additionalProperties": false,
+      "properties": {
+        "rate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Share of eligible values replaced."
+        },
+        "kinds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "null_value",
+              "long_string",
+              "unicode",
+              "boundary_date",
+              "boundary_number"
+            ]
+          }
+        }
+      }
+    },
+    "safety": {
+      "type": "object",
+      "description": "Additive only. Built-in safety settings cannot be changed here.",
+      "additionalProperties": false,
+      "properties": {
+        "extra_denylist_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Extra files of terms that must never appear in output."
+        }
+      }
+    }
+  }
+}

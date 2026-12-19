@@ -1,0 +1,54 @@
+# Locked safety rules. Not editable from a user config or the command line.
+# Exact SQL Server host names that loaders may write to. Empty by default: nothing loads
+# until the controlled safety directory lists the sandbox server.
+sql_server_allowlist: ["azwd-sb4.wsgr.com"]
+# May the SQL Server loader sign in with a SQL login (user name and password, read from the
+# environment variables SYNTHGEN_SQL_UID and SYNTHGEN_SQL_PWD)? Off by default: Entra ID only.
+sql_authentication: true
+# May the SQL Server loader sign in as the logged-on Windows user (like SSMS Windows
+# Authentication)? Off by default.
+windows_authentication: true
+# Exact server names whose TLS certificate is NOT verified (for example a server with a
+# self-signed certificate). The connection is still encrypted. Empty by default.
+trust_server_certificate_hosts: ["azwd-sb4.wsgr.com"]
+# Local models the Ollama provider may use (name patterns; the Llama 3 family).
+ollama_model_patterns: ["llama3*", "llama3.*"]
+# Azure OpenAI deployment names offered in the model drop-down when building a text pool. The
+# app cannot list Azure deployments itself; names not listed can still be typed (Other...).
+azure_openai_deployments: []
+# Hosts other than loopback that the Ollama provider may use. Empty: prompts stay on this machine.
+ollama_extra_hosts: []
+# The AI assistant (help in the web app, answered by the Claude API). ON in this shipped file; set
+# assistant_enabled to false to turn it off. With no setting at all it is off.
+# When on, the user's question, help text, table and column names, settings and validation or run
+# messages (never generated data) are sent to the Claude API. Needs ANTHROPIC_API_KEY where the app runs.
+assistant_enabled: true
+assistant_provider: anthropic
+assistant_model: claude-haiku-5-5  # an exact model ID, required when enabled
+assistant_tasks: [ask, propose_edit, explain_failure, ontology_labels]   # what it may do: ask, propose_edit, explain_failure, ontology_labels
+# descriptions = the table and column descriptions and labels people wrote (sent only for ontology_labels)
+assistant_data_classes: [help, names, settings, messages, descriptions]   # what it may be shown
+assistant_max_output_tokens: 1024
+assistant_max_messages: 30          # user messages in one conversation
+assistant_history_messages: 12      # most recent messages sent with each question
+assistant_max_calls_per_day: 200    # per user
+# Largest text-pool build the web app may start (items, and calls to the AI service). Locked.
+pool_ui_max_items: 500
+pool_ui_max_requests: 100
+# The database drop-down on the Run screen (Azure SQL Database). OFF while the prefix is empty.
+# With a prefix, only databases whose name starts with it are listed, and a load into a database
+# outside it is refused. Nothing is created from the app.
+sql_database_prefix: ""
+# Who may adopt drafts into the shared settings from the web app, and manage the sample-file library.
+# Windows user names, exact. Empty by default: nobody (the command-line adopt still works).
+approvers: ["m020682"]
+# Groups whose members also count as approvers. Used only in a shared copy behind the Windows
+# sign-in proxy (which sends the groups); ignored everywhere else. Exact names, no wildcards, for
+# example: approver_groups: ['EXAMPLEDOM\Example Approvers']. Empty by default.
+approver_groups: []
+# May a load delete the rows of the tables it is about to fill ("empty these tables first")?
+# Off by default. Even when on, the person must confirm the target by typing its name, and the
+# tables listed in protected_tables (and __EFMigrationsHistory, always) are never emptied.
+allow_empty_tables: false
+# Exact table names a load never empties (bare name or schema.name). No wildcards.
+protected_tables: []

@@ -1,0 +1,32 @@
+
+/* Mockup-only styles for the proposed generator reference. */
+.mock-flag { position: fixed; left: 12px; bottom: 10px; z-index: 50; font: 600 11px system-ui; letter-spacing: .06em;
+  text-transform: uppercase; color: #92400e; background: #fef3c7; border: 1px solid #fcd34d; padding: 3px 9px; border-radius: 999px; }
+.searchbox { margin-left: auto; }
+.searchbox input { width: 230px; }
+.genhelp { margin-top: .7rem; padding: .75rem .9rem; border: 1px solid var(--bs-border-color); border-radius: .8rem; background: var(--bs-body-bg); }
+.genhelp .use { font-size: .86rem; margin: 0 0 .45rem; }
+.example { margin: .35rem 0 .6rem; padding: .55rem .75rem; border-radius: .6rem; background: var(--bs-tertiary-bg);
+  font: 12.5px/1.55 ui-monospace, Consolas, monospace; white-space: pre; color: var(--bs-body-color); }
+.example .k { color: #4f46e5; }
+.genhelp .actions-row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.confirm { margin-top: .5rem; padding: .6rem .8rem; border-radius: .6rem; background: #fff7e0; border: 1px solid #fcd34d; font-size: .86rem; }
+.okline { margin-top: .5rem; padding: .5rem .8rem; border-radius: .6rem; background: #e6f6ec; color: #0f5132; font-size: .86rem; }
+.gcard { border: 1px solid var(--bs-border-color); border-radius: 1rem; padding: 1rem 1.15rem; margin: .8rem 0; background: var(--bs-body-bg); box-shadow: var(--sd-shadow); }
+.gcard.target { box-shadow: 0 0 0 3px rgb(79 70 229 / 28%); border-color: var(--bs-primary); }
+.gcard h3 { font-size: 1.05rem; margin: 0 0 .15rem; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.gcard h3 code { font-size: 1.05rem; }
+.pill { font-size: .72rem; padding: .1rem .55rem; border-radius: 999px; background: var(--sd-soft); color: var(--sd-soft-text); font-weight: 500; }
+.gcard .settings { margin: .4rem 0; font-size: .86rem; }
+.gcard .settings code { font-size: .84rem; }
+.gcard .req { color: var(--bs-danger); font-weight: 700; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+.filters { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; margin: .6rem 0 .3rem; }
+.filters select, .filters input { max-width: 260px; }
+.result { padding: .8rem 0; border-bottom: 1px solid var(--bs-border-color); }
+.result:last-child { border-bottom: 0; }
+.result h3 { font-size: 1rem; margin: 0 0 .2rem; }
+.result .crumb { font-size: .78rem; color: var(--bs-secondary-color); }
+.result mark { background: #fde68a; padding: 0 .1rem; border-radius: 3px; }
+.section-text { white-space: pre-wrap; background: var(--bs-tertiary-bg); border-radius: .6rem; padding: .8rem 1rem; font-size: .88rem; }
+.faint { opacity: .55; }

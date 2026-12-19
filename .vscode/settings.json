@@ -1,0 +1,6 @@
+{
+  "yaml.schemas": {
+    "schema/config.schema.json": ["examples/**/config*.yaml", "config/**/*.yaml"]
+  },
+  "yaml.validate": true
+}

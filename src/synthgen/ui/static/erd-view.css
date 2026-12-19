@@ -1,0 +1,5 @@
+html, body { margin: 0; background: #fff; }
+#out { padding: 8px; }
+#out svg { max-width: none; height: auto; }
+body { cursor: grab; }
+body.dragging { cursor: grabbing; user-select: none; }

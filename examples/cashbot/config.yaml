@@ -1,0 +1,576 @@
+# yaml-language-server: $schema=../../schema/config.schema.json
+# Example config for the fictional CashBot schema. All names, numbers and text are invented.
+# Lookup tables (departments, templates, keywords, sample questions, ...) use fixed `rows`; everything
+# else is generated. Replace the figures with cleared aggregate statistics before relying on them.
+version: 1
+seed: 20261119
+
+schema:
+  ddl: schema.sql
+
+packs: [packs/cashbot.yaml]
+
+volumes:
+  offices: 8
+  employees: 120
+  clients: 150
+  client_contacts: 400
+  matters: 1100
+  matter_attorneys: 3300
+  invoices: 1200
+  invoice_lines: 7200
+  billing_documents: 1800
+  time_entries: 12000
+  cost_entries: 3000
+  payments: 900
+  payment_allocations: 1500
+  retainer_deposits: 450
+  retainer_applications: 300
+  credit_memos: 120
+  write_offs: 80
+  netdocs_documents: 500
+  engagement_letters: 160
+  query_logs: 3000
+  document_logs: 150
+  promissory_note_values: 60
+  promissory_note_lines: 600
+  bot_error_logs: 80
+
+distributions:
+  matters_per_client:
+    type: uniform
+    min: 1
+    max: 3
+  invoices_per_client:
+    type: lognormal
+    median: 5
+    p90: 18
+  lines_per_invoice:
+    type: uniform
+    min: 1
+    max: 2
+  hours_per_entry:
+    type: lognormal
+    median: 1.2
+    p90: 4.5
+
+tables:
+  # ---- Organisation --------------------------------------------------------------------------
+  offices:
+    columns:
+      office_code: {generator: pattern, pattern: "O{n:03d}"}
+      office_name: {generator: office_name}
+      city: {generator: city_name}
+      country: {generator: country_code}
+  employees:
+    columns:
+      employee_code: {generator: pattern, ref: employee_code}
+      full_name: {generator: person_name}
+      email: {generator: pattern, ref: employee_email}
+      hired_on: {generator: date_range, start: "2000-01-01", end: "2024-06-30"}
+      left_on: {generator: date_offset, from: hired_on, min_days: 365, max_days: 7000,
+                not_after: "2026-10-31", null_rate: 0.85}
+      is_active: {generator: boolean, true_probability: 0.9}
+  departments:
+    rows:
+      - {department_code: CORP, department_name: Corporate}
+      - {department_code: LIT, department_name: Litigation}
+      - {department_code: TAX, department_name: Tax}
+      - {department_code: IP, department_name: Intellectual Property}
+      - {department_code: RE, department_name: Real Estate}
+      - {department_code: EMP, department_name: Employment}
+      - {department_code: FIN, department_name: Finance}
+      - {department_code: REG, department_name: Regulatory}
+      - {department_code: ANT, department_name: Antitrust}
+      - {department_code: RST, department_name: Restructuring}
+  positions:
+    rows:
+      - {position_name: Partner, sort_order: 1}
+      - {position_name: Counsel, sort_order: 2}
+      - {position_name: Senior Associate, sort_order: 3}
+      - {position_name: Associate, sort_order: 4}
+      - {position_name: Paralegal, sort_order: 5}
+      - {position_name: Legal Assistant, sort_order: 6}
+      - {position_name: Staff, sort_order: 7}
+
+  # ---- Clients and matters -------------------------------------------------------------------
+  clients:
+    columns:
+      client_code: {generator: pattern, ref: client_code}
+      client_name: {generator: company_name}
+      status: {generator: choice, values: {active: 0.75, inactive: 0.15, closed: 0.10}}
+      credit_status: {generator: choice, values: {normal: 0.80, yellow_hold: 0.10, red_hold: 0.10}}
+      client_type: {generator: choice, values: [Corporate, Partnership, Individual, Nonprofit, Government]}
+      address_line1: {generator: text, template: street_address}
+      city: {generator: city_name}
+      state_region: {generator: choice, values: [North, South, East, West, Central], null_rate: 0.3}
+      postal_code: {generator: pattern, pattern: "{n:05d}"}
+      country: {generator: country_code}
+      tranche_payment_link: {generator: pattern, ref: tranche_link, null_rate: 0.5}
+      opened_on: {generator: date_range, start: "2005-01-01", end: "2024-12-31"}
+      closed_on: {generator: date_offset, from: opened_on, min_days: 365, max_days: 3650,
+                  not_after: "2026-06-30", null_rate: 0.9}
+  client_contacts:
+    columns:
+      client_id: {generator: foreign_key}
+      full_name: {generator: person_name}
+      email: {generator: email, null_rate: 0.1}
+      phone: {generator: phone, null_rate: 0.2}
+      contact_role: {generator: choice, values: {billing: 0.5, legal: 0.3, executive: 0.2}}
+      is_primary: {generator: boolean, true_probability: 0.3}
+  matters:
+    columns:
+      matter_code: {generator: pattern, ref: matter_code}
+      matter_name: {generator: text, template: matter_name}
+      status: {generator: choice, values: {open: 0.6, closed: 0.35, archived: 0.05}}
+      fee_arrangement: {generator: choice, values: {hourly: 0.7, fixed: 0.15, capped: 0.1, contingent: 0.05}}
+      opened_on: {generator: date_offset, from: client.opened_on, via: {client: fk_matters_client},
+                  min_days: 0, max_days: 2500, not_after: "2026-10-31"}
+      closed_on: {generator: date_offset, from: opened_on, min_days: 30, max_days: 1500,
+                  not_after: "2026-10-31", null_rate: 0.5}
+      client_id: {generator: foreign_key, distribution: matters_per_client}
+  matter_attorneys:
+    columns:
+      role: {generator: choice, values: {originating: 0.15, billing: 0.15, responsible: 0.2, working: 0.5}}
+      assigned_on: {generator: date_offset, from: matter.opened_on, via: {matter: fk_ma_matter},
+                    min_days: 0, max_days: 120, not_after: "2026-10-31"}
+
+  # ---- Billing -------------------------------------------------------------------------------
+  invoices:
+    columns:
+      invoice_number: {generator: pattern, ref: invoice_number}
+      client_id: {generator: foreign_key, distribution: invoices_per_client}
+      invoice_date: {generator: date_range, start: "2023-01-01", end: "2026-10-31"}
+      due_date: {generator: date_offset, from: invoice_date, min_days: 15, max_days: 60}
+      currency: {generator: choice, values: {USD: 0.9, EUR: 0.05, GBP: 0.05}}
+      total_amount: {generator: aggregate, function: sum, table: invoice_lines, fk: fk_il_invoice,
+                     expression: amount}
+      paid_amount: {generator: aggregate, function: sum, table: invoice_lines, fk: fk_il_invoice,
+                    expression: paid_amount}
+  invoice_lines:
+    columns:
+      invoice_id: {generator: foreign_key, distribution: lines_per_invoice}
+      client_id:
+        generator: foreign_key
+        via: {invoice: fk_il_invoice}
+        match: "candidate.client_id = invoice.client_id"
+      matter_id:
+        generator: foreign_key
+        via: {invoice: fk_il_invoice}
+        match: "candidate.client_id = invoice.client_id"
+      line_type: {generator: choice, values: {fee: 0.8, cost: 0.2}}
+      posted_on: {generator: date_offset, from: invoice.invoice_date, via: {invoice: fk_il_invoice},
+                  min_days: 0, max_days: 7}
+      description: {generator: text, template: cashbot_invoice_line, null_rate: 0.1}
+      amount: {generator: decimal_range, min: 200, max: 25000}
+      paid_amount: {generator: aggregate, function: sum, table: payment_allocations, fk: fk_pa_line,
+                    expression: applied_amount}
+  billing_documents:
+    columns:
+      document_type: {generator: choice, values: {invoice: 0.6, cost_backup: 0.4}}
+      file_name: {generator: pattern, ref: billing_file_name}
+      file_path: {generator: pattern, ref: billing_file_path}
+      created_on: {generator: date_offset, from: invoice.invoice_date, via: {invoice: fk_bd_invoice},
+                   min_days: 0, max_days: 10}
+
+  # ---- Work ----------------------------------------------------------------------------------
+  time_entries:
+    columns:
+      work_date: {generator: date_offset, from: assignment.assigned_on,
+                  via: {assignment: fk_te_assignment}, min_days: 0, max_days: 900,
+                  not_after: "2026-10-31"}
+      hours: {generator: decimal_range, min: 0.1, max: 10, scale: 1, distribution: hours_per_entry}
+      rate: {generator: decimal_range, min: 150, max: 1500}
+      narrative: {generator: text, template: cashbot_time_narrative, null_rate: 0.05}
+      invoice_line_id:
+        generator: foreign_key
+        null_rate: 0.3
+        match: "candidate.matter_id = matter_id AND candidate.line_type = 'fee'"
+  cost_entries:
+    columns:
+      cost_date: {generator: date_offset, from: matter.opened_on, via: {matter: fk_ce_matter},
+                  min_days: 0, max_days: 900, not_after: "2026-10-31"}
+      cost_type: {generator: choice, values: [filing_fee, travel, court_reporter, expert, copying, courier]}
+      description: {generator: text, template: cost_description, null_rate: 0.1}
+      amount: {generator: decimal_range, min: 20, max: 5000}
+      invoice_line_id:
+        generator: foreign_key
+        null_rate: 0.3
+        match: "candidate.matter_id = matter_id AND candidate.line_type = 'cost'"
+
+  # ---- Cash ----------------------------------------------------------------------------------
+  payments:
+    columns:
+      payment_date: {generator: date_range, start: "2024-06-01", end: "2026-10-31"}
+      payment_method: {generator: choice, values: {wire: 0.4, check: 0.25, ach: 0.3, card: 0.05}}
+      reference_number: {generator: pattern, ref: payment_reference}
+      applied_amount: {generator: aggregate, function: sum, table: payment_allocations,
+                       fk: fk_pa_payment, expression: applied_amount}
+      unapplied_amount: {generator: choice, values: {"0": 0.8, "250": 0.05, "500": 0.05, "1000": 0.05, "2500": 0.05}}
+  payment_allocations:
+    columns:
+      applied_amount: {generator: decimal_range, min: 50, max: 2000}
+      invoice_line_id:
+        generator: foreign_key
+        via: {payment: fk_pa_payment}
+        match: "candidate.client_id = payment.client_id AND candidate.amount >= applied_amount AND candidate.posted_on <= payment.payment_date"
+  retainer_deposits:
+    columns:
+      deposit_date: {generator: date_range, start: "2020-01-01", end: "2026-10-31"}
+      amount: {generator: decimal_range, min: 2000, max: 40000}
+  retainer_applications:
+    columns:
+      application_type: {generator: choice, values: {applied: 0.9, refund: 0.1}}
+      amount: {generator: decimal_range, min: 500, max: 15000}
+      deposit_id: {generator: foreign_key, match: "candidate.amount >= amount"}
+      applied_on: {generator: date_offset, from: deposit.deposit_date, via: {deposit: fk_ra_deposit},
+                   min_days: 1, max_days: 400, not_after: "2026-10-31"}
+  credit_memos:
+    columns:
+      credit_memo_number: {generator: pattern, ref: credit_memo_number}
+      invoice_id: {generator: foreign_key}
+      client_id:
+        generator: foreign_key
+        via: {invoice: fk_cm_invoice}
+        match: "candidate.client_id = invoice.client_id"
+      matter_id:
+        generator: foreign_key
+        via: {invoice: fk_cm_invoice}
+        match: "candidate.client_id = invoice.client_id"
+      memo_date: {generator: date_offset, from: invoice.invoice_date, via: {invoice: fk_cm_invoice},
+                  min_days: 1, max_days: 120, not_after: "2026-10-31"}
+      fees_amount: {generator: decimal_range, min: 50, max: 8000}
+      costs_amount: {generator: decimal_range, min: 0, max: 1500}
+      reason: {generator: text, template: credit_memo_reason, null_rate: 0.1}
+      netdocs_document_id: {generator: pattern, ref: document_id, null_rate: 0.3}
+  write_offs:
+    columns:
+      invoice_id: {generator: foreign_key}
+      client_id:
+        generator: foreign_key
+        via: {invoice: fk_wo_invoice}
+        match: "candidate.client_id = invoice.client_id"
+      write_off_date: {generator: date_offset, from: invoice.invoice_date, via: {invoice: fk_wo_invoice},
+                       min_days: 30, max_days: 400, not_after: "2026-10-31"}
+      amount: {generator: decimal_range, min: 50, max: 6000}
+      reason: {generator: text, template: write_off_reason, null_rate: 0.1}
+
+  # ---- Documents -----------------------------------------------------------------------------
+  netdocs_documents:
+    columns:
+      document_id: {generator: pattern, ref: document_id}
+      document_type: {generator: choice, values: {engagement_letter: 0.3, credit_memo: 0.2, statement: 0.3, other: 0.2}}
+      document_name: {generator: filename, extensions: [pdf, docx]}
+      created_on: {generator: date_range, start: "2015-01-01", end: "2026-10-31"}
+  engagement_letters:
+    columns:
+      is_approved: {generator: boolean, true_probability: 0.8}
+      status_text: {generator: choice, values: {Approved: 0.5, Superseded: 0.3, Pending approval: 0.12, Awaiting signature: 0.08}}
+      signed_on: {generator: date_range, start: "2005-01-01", end: "2026-10-31", null_rate: 0.2}
+      netdocs_document_id: {generator: pattern, ref: document_id, null_rate: 0.2}
+
+  # ---- Templates and named text (fixed rows) -------------------------------------------------
+  email_templates:
+    rows:
+      - template_name: SOA
+        body: "<p>Dear {{ClientName}},</p><p>Please find your statement of account attached. The total outstanding balance is {{TotalAR}}.</p><p>{{ConfidentialVerbiage}}</p><p>Regards,<br/>{{AccountManagerName}}</p>"
+      - template_name: CollectionTemplate
+        body: "<p>Dear {{ClientName}},</p><p>Our records show {{TotalAR}} outstanding, of which {{TotalARPast30}} is more than 30 days past due. Please arrange payment or contact {{AccountManagerName}}.</p><p>{{ConfidentialVerbiage}}</p>"
+      - template_name: TranchTemplate
+        body: "<p>Dear {{ClientName}},</p><p>You may pay the outstanding balance of {{TotalAR}} in instalments. Use this link to choose a plan: {{TranchLink}}.</p>"
+      - template_name: OutstandingDue
+        body: "<p>Dear {{ClientName}},</p><p>This is a notice that {{TotalAR}} is outstanding. The last payment we received was on {{LastPaymentDate}}.</p>"
+      - template_name: ReminderTemplate
+        body: "<p>Dear {{ClientName}},</p><p>This is a friendly reminder that invoices totalling {{TotalAR}} are due. {{PaymentDaysDueText}}</p>"
+      - template_name: DemandLetter
+        body: "<p>Dear {{ClientName}},</p><p>Despite earlier reminders, {{TotalAR}} remains unpaid. Please pay within {{NoticeDays}} days of {{LastDate}} to avoid further action.</p>"
+      - template_name: RetainerTemplate
+        body: "<p>Dear {{ClientName}},</p><p>Your retainer balance is low. Please add funds to keep work moving. Current balance: {{RetainerBalance}}.</p>"
+      - template_name: ClientType
+        body: "<p>The attached list shows every client currently on credit hold, generated {{Date}}.</p>"
+  lookup_data:
+    rows:
+      - {category_name: ConfidentialVerbiage, body: "This message is confidential and intended only for the named recipient."}
+      - {category_name: PaymentInstructions, body: "Pay by wire or ACH using the details on your invoice. Quote the invoice number."}
+      - {category_name: CreditMemoHeader, body: "Credit memo issued against the invoice below."}
+      - {category_name: CreditMemoFooter, body: "Questions about this credit memo? Contact your account manager."}
+
+  # ---- Chatbot settings and curated lists (fixed rows) ---------------------------------------
+  chatbot_keywords:
+    rows:
+      - {keyword: client}
+      - {keyword: matter}
+      - {keyword: attorney}
+      - {keyword: department}
+      - {keyword: office}
+      - {keyword: position}
+      - {keyword: invoice}
+      - {keyword: invoices}
+      - {keyword: bill}
+      - {keyword: bills}
+      - {keyword: billing}
+      - {keyword: outstanding}
+      - {keyword: unpaid}
+      - {keyword: overdue}
+      - {keyword: accrual}
+      - {keyword: accruals}
+      - {keyword: payment}
+      - {keyword: payments}
+      - {keyword: statement}
+      - {keyword: retainer}
+      - {keyword: hours}
+      - {keyword: timekeeper}
+      - {keyword: partner}
+      - {keyword: associate}
+      - {keyword: credit}
+      - {keyword: memo}
+      - {keyword: writeoff}
+      - {keyword: receivable}
+      - {keyword: balance}
+      - {keyword: collection}
+      - {keyword: reminder}
+      - {keyword: demand}
+      - {keyword: tranche}
+      - {keyword: engagement}
+      - {keyword: letter}
+      - {keyword: w9}
+      - {keyword: cost}
+      - {keyword: costs}
+      - {keyword: backup}
+      - {keyword: recent}
+      - {keyword: history}
+      - {keyword: last}
+      - {keyword: total}
+      - {keyword: summary}
+      - {keyword: wip}
+      - {keyword: unbilled}
+  fraud_keywords:
+    rows:
+      - {keyword: wire transfer}
+      - {keyword: gift card}
+      - {keyword: change bank details}
+      - {keyword: new bank account}
+      - {keyword: urgent payment}
+      - {keyword: redirect payment}
+      - {keyword: bitcoin}
+      - {keyword: cryptocurrency}
+      - {keyword: password}
+      - {keyword: verify account}
+      - {keyword: send credentials}
+      - {keyword: routing number}
+      - {keyword: confidential transfer}
+  sample_question_types:
+    rows:
+      - {type_name: Billing, sort_order: 1}
+      - {type_name: Accruals, sort_order: 2}
+      - {type_name: Collections, sort_order: 3}
+      - {type_name: Matters, sort_order: 4}
+      - {type_name: Attorney, sort_order: 5}
+      - {type_name: Documents, sort_order: 6}
+  sample_questions:
+    rows:
+      - {question_text: "What are the outstanding bills for client Contoso Ltd?", description_text: Outstanding bills for a client, type_name: Billing, sort_order: 1, keywords_text: "client,outstanding,bills,billing", scope: general}
+      - {question_text: "Show outstanding bills older than 60 days for client Contoso Ltd", description_text: Unpaid bills older than 60 days, type_name: Billing, sort_order: 2, keywords_text: "client,outstanding,bills", scope: general}
+      - {question_text: "Show recent invoices for client Contoso Ltd", description_text: Recent invoices for a client, type_name: Billing, sort_order: 3, keywords_text: "client,invoice,invoices,recent", scope: general}
+      - {question_text: "Send me a copy of invoice INV-0000231", description_text: Send a copy of an invoice, type_name: Billing, sort_order: 4, keywords_text: "invoice", scope: general}
+      - {question_text: "Show invoice history for matter M-0000045", description_text: Invoice history for a matter, type_name: Billing, sort_order: 5, keywords_text: "matter,invoice,history", scope: general}
+      - {question_text: "What are the accruals for client Contoso Ltd?", description_text: Client accruals, type_name: Accruals, sort_order: 6, keywords_text: "client,accrual,accruals", scope: general}
+      - {question_text: "Show unbilled work for matter M-0000045", description_text: Unbilled work on a matter, type_name: Accruals, sort_order: 7, keywords_text: "matter,unbilled,wip", scope: general}
+      - {question_text: "Send the statement of account for client Contoso Ltd", description_text: Statement of account, type_name: Collections, sort_order: 8, keywords_text: "client,statement", scope: general}
+      - {question_text: "When was the last payment from client Contoso Ltd?", description_text: Last client payment, type_name: Collections, sort_order: 9, keywords_text: "client,payment,last", scope: general}
+      - {question_text: "What is the retainer balance for client Contoso Ltd?", description_text: Retainer balance, type_name: Collections, sort_order: 10, keywords_text: "client,retainer,balance", scope: general}
+      - {question_text: "Give me the billing summary for matter M-0000045", description_text: Matter billing summary, type_name: Matters, sort_order: 11, keywords_text: "matter,billing,summary", scope: general}
+      - {question_text: "How many hours were billed on matter M-0000045 last month?", description_text: Hours on a matter, type_name: Matters, sort_order: 12, keywords_text: "matter,hours", scope: general}
+      - {question_text: "Show hours billed by attorney Jordan Lee this year", description_text: Attorney hours, type_name: Attorney, sort_order: 13, keywords_text: "attorney,hours", scope: general}
+      - {question_text: "Show billable hours for department Corporate", description_text: Department hours, type_name: Attorney, sort_order: 14, keywords_text: "department,hours", scope: general}
+      - {question_text: "What were collections for the Austin office this quarter?", description_text: Office collections, type_name: Attorney, sort_order: 15, keywords_text: "office,payment", scope: general}
+      - {question_text: "Please send me a W9 form", description_text: W-9 form, type_name: Documents, sort_order: 16, keywords_text: "w9", scope: general}
+      - {question_text: "Send the engagement letter for client Contoso Ltd", description_text: Engagement letter, type_name: Documents, sort_order: 17, keywords_text: "client,engagement,letter", scope: general}
+      - {question_text: "What is the total outstanding for this client?", description_text: Total outstanding, type_name: Billing, sort_order: 18, keywords_text: "client,outstanding,total", scope: client}
+      - {question_text: "When did this client last pay?", description_text: Last payment, type_name: Collections, sort_order: 19, keywords_text: "client,payment,last", scope: client}
+      - {question_text: "How many hours were worked on this matter?", description_text: Hours worked, type_name: Matters, sort_order: 20, keywords_text: "matter,hours", scope: matter}
+      - {question_text: "What is unbilled on this matter?", description_text: Unbilled work, type_name: Accruals, sort_order: 21, keywords_text: "matter,unbilled", scope: matter}
+  user_personalization:
+    rows:
+      - {user_email: employee0001@example.com, is_previously_asked_visible: true, is_allowed_chat_entry: true}
+      - {user_email: employee0002@example.com, is_previously_asked_visible: true, is_allowed_chat_entry: true}
+      - {user_email: employee0003@example.com, is_previously_asked_visible: false, is_allowed_chat_entry: true}
+      - {user_email: employee0004@example.com, is_previously_asked_visible: true, is_allowed_chat_entry: false}
+      - {user_email: employee0005@example.com, is_previously_asked_visible: false, is_allowed_chat_entry: false}
+  testers:
+    rows:
+      - {user_email: employee0001@example.com, start_date: "2026-01-01", end_date: "2026-12-31"}
+      - {user_email: employee0002@example.com, start_date: "2026-03-01", end_date: "2026-09-30"}
+      - {user_email: employee0003@example.com, start_date: "2026-06-01", end_date: "2026-12-31"}
+  rag_bypass:
+    rows:
+      - {user_email: employee0001@example.com, question_text: my open invoices, user_intent: BillingOutstanding, user_intent_for_log: BillingOutstanding, is_active: true}
+      - {user_email: employee0001@example.com, question_text: my recent invoices, user_intent: BillingRecent, user_intent_for_log: BillingRecent, is_active: true}
+      - {user_email: employee0002@example.com, question_text: my clients on hold, user_intent: ClientType, user_intent_for_log: ClientType, is_active: true}
+      - {user_email: employee0003@example.com, question_text: my hours this month, user_intent: HoursWorked, user_intent_for_log: HoursWorked, is_active: false}
+  user_access:
+    rows:
+      - {user_email: employee0001@example.com, module_name: CreditMemo, has_access: true}
+      - {user_email: employee0001@example.com, module_name: GenerateDocs, has_access: true}
+      - {user_email: employee0001@example.com, module_name: WriteOff, has_access: true}
+      - {user_email: employee0001@example.com, module_name: Logs, has_access: true}
+      - {user_email: employee0001@example.com, module_name: PromissoryNote, has_access: true}
+      - {user_email: employee0001@example.com, module_name: TesterLogs, has_access: true}
+      - {user_email: employee0001@example.com, module_name: UserLogs, has_access: true}
+      - {user_email: employee0002@example.com, module_name: CreditMemo, has_access: true}
+      - {user_email: employee0002@example.com, module_name: GenerateDocs, has_access: false}
+      - {user_email: employee0002@example.com, module_name: WriteOff, has_access: false}
+      - {user_email: employee0002@example.com, module_name: Logs, has_access: true}
+      - {user_email: employee0002@example.com, module_name: PromissoryNote, has_access: true}
+      - {user_email: employee0002@example.com, module_name: TesterLogs, has_access: false}
+      - {user_email: employee0002@example.com, module_name: UserLogs, has_access: false}
+      - {user_email: employee0003@example.com, module_name: CreditMemo, has_access: false}
+      - {user_email: employee0003@example.com, module_name: Logs, has_access: true}
+  matter_upload_fields:
+    rows:
+      - {field_name: Matter Code}
+      - {field_name: Matter Name}
+      - {field_name: Client Code}
+      - {field_name: Client Name}
+      - {field_name: Status}
+      - {field_name: Opened On}
+      - {field_name: Closed On}
+      - {field_name: Originating Attorney}
+      - {field_name: Billing Attorney}
+      - {field_name: Responsible Attorney}
+      - {field_name: Office}
+      - {field_name: Department}
+  chatbot_intents:
+    rows:
+      - {intent_name: BillingOutstanding, description: Outstanding invoices for a client or matter, sends_email: false}
+      - {intent_name: InvoiceHistory, description: All invoices for a client or matter, sends_email: false}
+      - {intent_name: BillingRecent, description: Most recent invoices for a client, sends_email: false}
+      - {intent_name: SOA, description: Statement of account with the report attached, sends_email: true}
+      - {intent_name: CollectionTemplate, description: Collection letter to send to a client, sends_email: true}
+      - {intent_name: TranchTemplate, description: Payment-plan letter with the payment options attached, sends_email: true}
+      - {intent_name: OutstandingDue, description: Notice of an outstanding balance, sends_email: true}
+      - {intent_name: ReminderTemplate, description: Friendly payment reminder, sends_email: true}
+      - {intent_name: DemandLetter, description: Final demand letter, sends_email: true}
+      - {intent_name: RetainerTemplate, description: Low retainer notice, sends_email: true}
+      - {intent_name: ClientType, description: Clients on credit hold, sends_email: true}
+      - {intent_name: EngagementLetter, description: Engagement letters for a client, sends_email: true}
+      - {intent_name: FileCopy, description: "Copy of an invoice, cost backup or W-9 by email", sends_email: true}
+      - {intent_name: CreditMemoFileCopy, description: Copy of a credit memo by email, sends_email: true}
+      - {intent_name: ClientAccruals, description: Accrued and unbilled amounts for a client, sends_email: true}
+      - {intent_name: LastPayment, description: Date and amount of the last payment, sends_email: false}
+      - {intent_name: RetainerBalance, description: Current retainer balance, sends_email: false}
+      - {intent_name: HoursWorked, description: "Hours worked by matter, attorney, department or office", sends_email: false}
+      - {intent_name: ClientFinancials, description: Billing summary for a client, sends_email: false}
+      - {intent_name: MatterFinancials, description: Billing summary for a matter, sends_email: false}
+      - {intent_name: FraudEmailValidation, description: Guidance when a message looks like a payment scam, sends_email: false}
+      - {intent_name: Meaning, description: A light-hearted reply, sends_email: false}
+
+  # ---- Cosmos-shaped -------------------------------------------------------------------------
+  query_logs:
+    columns:
+      log_id: {generator: uuid}
+      activity_id: {generator: pattern, ref: activity_id}
+      user_email: {generator: choice, values: [employee0001@example.com, employee0002@example.com, employee0003@example.com, employee0004@example.com, employee0005@example.com]}
+      user_text: {generator: text, template: user_question}
+      intent_name: {generator: choice, values: [BillingOutstanding, InvoiceHistory, BillingRecent, SOA, FileCopy, ClientAccruals, LastPayment, HoursWorked, ClientFinancials]}
+      entities_text: {generator: text, template: entities_text, null_rate: 0.3}
+      selected_client_codes: {generator: choice, values: [C-000012, C-000034, C-000051, "C-000012,C-000034"], null_rate: 0.2}
+      selected_matter_code: {generator: choice, values: [M-0000045, M-0000119, M-0000230], null_rate: 0.7}
+      selected_employee_code: {generator: choice, values: [E00001, E00002, E00003], null_rate: 0.9}
+      selected_dept_code: {generator: choice, values: [CORP, LIT, TAX], null_rate: 0.9}
+      selected_office_code: {generator: choice, values: [O001, O002, O003], null_rate: 0.9}
+      selected_position_name: {generator: choice, values: [Partner, Associate], null_rate: 0.95}
+      log_time: {generator: date_range, start: "2026-01-01", end: "2026-11-15"}
+      is_helpful: {generator: boolean, true_probability: 0.85, null_rate: 0.6}
+      is_starred: {generator: boolean, true_probability: 0.08}
+      thumbs_down_reason: {generator: text, template: thumbs_reason, null_rate: 0.96}
+      response_text: {generator: text, template: bot_response, null_rate: 0.1}
+      is_rag_bypass: {generator: boolean, true_probability: 0.05}
+  document_logs:
+    columns:
+      document_log_id: {generator: uuid}
+      credit_memo_number: {generator: pattern, ref: credit_memo_number}
+      user_email: {generator: choice, values: [employee0001@example.com, employee0002@example.com]}
+      user_name: {generator: person_name}
+      file_id: {generator: pattern, ref: document_id}
+  promissory_note_values:
+    columns:
+      pn_id: {generator: uuid}
+      client_code: {generator: pattern, ref: client_code}
+      client_name: {generator: company_name}
+      interest_rate: {generator: decimal_range, min: 2, max: 9, scale: 3}
+      post_interest_rate: {generator: decimal_range, min: 5, max: 12, scale: 3}
+      log_time: {generator: date_range, start: "2026-01-01", end: "2026-11-15"}
+      created_by: {generator: choice, values: [employee0001@example.com, employee0002@example.com]}
+      from_date: {generator: date_range, start: "2024-01-01", end: "2026-06-30"}
+      to_date: {generator: date_offset, from: from_date, min_days: 180, max_days: 1000}
+      mature_date: {generator: date_offset, from: to_date, min_days: 0, max_days: 365}
+      notes: {generator: choice, values: ["Agreed with the client.", "Draft for review."], null_rate: 0.6}
+      action: {generator: choice, values: [email, excel]}
+  promissory_note_lines:
+    columns:
+      line_date: {generator: date_offset, from: note.from_date, via: {note: fk_pnl_note},
+                  min_days: 0, max_days: 900}
+      begin_balance: {generator: decimal_range, min: 1000, max: 500000}
+      interest: {generator: decimal_range, min: 0, max: 5000}
+      payment: {generator: decimal_range, min: 0, max: 20000}
+      end_balance: {generator: decimal_range, min: 1000, max: 500000}
+      unpaid_interest: {generator: decimal_range, min: 0, max: 5000}
+      total: {generator: decimal_range, min: 1000, max: 505000}
+  interest_rates:
+    rows:
+      - {interest_rate_from: "2.500", interest_rate_to: "6.000"}
+      - {interest_rate_from: "6.000", interest_rate_to: "9.000"}
+      - {interest_rate_from: "9.000", interest_rate_to: "12.000"}
+  bot_error_logs:
+    columns:
+      error_id: {generator: uuid}
+      user_id: {generator: choice, values: [employee0001@example.com, employee0002@example.com, employee0003@example.com]}
+      conversation_id: {generator: uuid}
+      activity_text: {generator: text, template: user_question, null_rate: 0.1}
+      channel: {generator: constant, value: directline}
+      logged_at: {generator: date_range, start: "2026-01-01", end: "2026-11-15"}
+      error_message: {generator: text, template: error_message}
+      stack_trace: {generator: text, template: stack_trace, null_rate: 0.2}
+
+rules:
+  - name: employee_left_means_inactive
+    table: employees
+    expression: left_on IS NULL OR is_active = 0
+    description: A person who has left is not active.
+  - name: client_closed_means_not_active
+    table: clients
+    expression: closed_on IS NULL OR status IN ('inactive', 'closed')
+    description: A client with a closing date is inactive or closed.
+  - name: matter_closed_after_opened
+    table: matters
+    expression: closed_on IS NULL OR closed_on >= opened_on
+    description: A matter cannot close before it opens.
+  - name: matter_opens_after_client
+    table: matters
+    via: {client: fk_matters_client}
+    expression: opened_on >= client.opened_on
+    description: A matter cannot open before its client relationship does.
+  - name: engagement_letter_status_matches_approval
+    table: engagement_letters
+    expression: (is_approved = 1 AND status_text IN ('Approved', 'Superseded')) OR (is_approved = 0 AND status_text IN ('Pending approval', 'Awaiting signature'))
+    description: An approved letter is approved or superseded; an unapproved one is pending or awaiting signature.
+
+edge_cases:
+  rate: 0.01
+  kinds: [null_value, long_string, unicode, boundary_date]
+
+presets:
+  demo:
+    description: A small set for demos and quick checks (about a tenth of the full size).
+    volume_scale: 0.1
+    edge_rate: 0.02
+    volumes: {offices: 6, employees: 30, clients: 25, matters: 150}
+  load-test:
+    description: A larger set, five times the full size, with a different seed.
+    seed: 777
+    volume_scale: 5
+    volumes: {offices: 8}
+  one-big-client:
+    description: Full size, but only one client, so every matter and invoice belongs to it.
+    volumes: {clients: 1}

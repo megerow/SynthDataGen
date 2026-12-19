@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "synthgen"
+version = "0.1.0"
+description = "Config-driven generator of fully synthetic test data for a legal-enterprise dev environment."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "pyyaml>=6",
+    "jsonschema>=4",
+    "sqlglot>=30",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6", "httpx>=0.27", "esprima>=4.0", "rdflib>=7"]
+sqlserver = ["pyodbc>=5", "azure-identity>=1.17"]
+excel = ["openpyxl>=3.1"]
+ui = ["fastapi>=0.110", "uvicorn>=0.29", "python-multipart>=0.0.9", "openpyxl>=3.1",
+      "ruamel.yaml>=0.18"]
+
+[project.scripts]
+synthgen = "synthgen.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+synthgen = ["safety_defaults/*", "ui/static/*", "samples/builtin/*", "assist/guide.md", "assist/prompts/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning:starlette", "ignore:Using `httpx` with:DeprecationWarning"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

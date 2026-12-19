@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+out/
+.env
+*.bak
+*.mdf
+*.ldf
+
+# files written by scripts/dump_binary_columns.py
+check/

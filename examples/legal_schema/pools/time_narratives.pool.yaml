@@ -1,0 +1,15 @@
+# Spec for a text pool of time-entry narratives (fictional). See matter_descriptions.pool.yaml.
+name: time_narratives
+provider: ollama
+model: llama3.1:8b
+items: 500
+per_request: 15
+max_requests: 150
+temperature: 0.9
+min_length: 25
+max_length: 250
+seed_file: seeds/time_narratives.txt
+instruction: |
+  Write time-entry narratives of the kind an attorney records when billing for legal work for
+  a fictional firm. Each narrative is a single sentence or two short clauses separated by a
+  semicolon, describing one task.

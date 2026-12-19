@@ -1,0 +1,11 @@
+# Files that run inside the Linux image or are compared byte for byte keep LF line endings.
+Dockerfile text eol=lf
+*.sh text eol=lf
+# Vendored third-party file: keep byte for byte (its SHA-256 is checked by a test).
+src/synthgen/ui/static/bootstrap.min.css -text
+src/synthgen/ui/static/bootstrap.LICENSE.txt -text
+src/synthgen/ui/static/mermaid.min.js -text
+src/synthgen/ui/static/mermaid.LICENSE.txt -text
+
+# Sample files are compared by SHA-256: never convert line endings.
+src/synthgen/samples/builtin/* -text

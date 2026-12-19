@@ -1,0 +1,143 @@
+# A domain pack for the fictional CashBot example: invented vocabulary and text templates.
+# Nothing here names a real client, person, street, or firm.
+name: cashbot
+description: Fictional finance, billing and collections vocabulary for the CashBot example.
+
+templates:
+  street_address:
+    start: "<number> <street> <suffix>"
+    rules:
+      number: ["12", "48", "105", "230", "17", "9", "381", "64", "1500", "722"]
+      street: [Alder, Brookline, Cinder, Dunmore, Elmhurst, Fairview, Granite, Harbor, Ivory,
+               Juniper, Kestrel, Lantern, Maple, Northgate, Orchard, Pinecrest]
+      suffix: [Street, Avenue, Road, Lane, Boulevard, Court, Way, Plaza]
+
+  cost_description:
+    start: "<item> - <detail>"
+    rules:
+      item: [Filing fee, Courier, Court reporter, Document copying, Travel, Expert consultation,
+             Translation, Records retrieval, Overnight delivery, Process server]
+      detail: ["<month> invoice from vendor", "per client request", "reference <ref>",
+               "see attached receipt", "billed through the office"]
+      month: [January, February, March, April, May, June, July, August, September, October,
+              November, December]
+      ref: ["R-4471", "R-5820", "R-6093", "R-7716", "R-8302", "R-9158"]
+
+  credit_memo_reason:
+    start: "<reason>"
+    rules:
+      reason: ["Billing adjustment agreed with the client.",
+               "Rate correction on <month> time entries.",
+               "Duplicate cost charge removed.",
+               "Courtesy reduction approved by the responsible attorney.",
+               "Time entered against the wrong matter.",
+               "Fixed-fee cap applied to the invoice."]
+      month: [March, May, June, August, September, October]
+
+  write_off_reason:
+    start: "<reason>"
+    rules:
+      reason: ["Uncollectible after repeated reminders.",
+               "Client dispute settled by write-off.",
+               "Balance below the collection threshold.",
+               "Approved by the collection attorney.",
+               "Client ceased operations.",
+               "Small residual balance cleared."]
+
+  user_question:
+    start: "<ask> <subject>"
+    rules:
+      ask: ["What are the", "Show me the", "Send me the", "How much is the", "List the"]
+      subject: ["outstanding bills for client <code>", "recent invoices for client <code>",
+                "accruals for client <code>", "statement of account for client <code>",
+                "hours billed on matter <mcode> last month", "last payment from client <code>",
+                "retainer balance for client <code>", "invoice <inv>"]
+      code: ["C-000012", "C-000034", "C-000051", "C-000077", "C-000104", "C-000138"]
+      mcode: ["M-0000045", "M-0000119", "M-0000230", "M-0000377", "M-0000412"]
+      inv: ["INV-0000231", "INV-0000584", "INV-0000902", "INV-0001150"]
+
+  entities_text:
+    start: "ClientCode: <code>; MatterCode: <mcode>;"
+    rules:
+      code: ["C-000012", "C-000034", "C-000051", "C-000077"]
+      mcode: ["M-0000045", "M-0000119", "M-0000230", "-1"]
+
+  bot_response:
+    start: "<opening> <detail>"
+    rules:
+      opening: ["Here is what I found.", "Done.", "Alright!", "Here are the results."]
+      detail: ["The total outstanding balance is shown below.",
+               "The most recent invoices are listed below.",
+               "I emailed the document to you.",
+               "The requested figures are shown below."]
+
+  thumbs_reason:
+    start: "<reason>"
+    rules:
+      reason: ["The answer is missing a recent invoice.", "The totals look wrong.",
+               "I asked about a different client.", "The answer is out of date.",
+               "I expected a document by email."]
+
+  error_message:
+    start: "<error>"
+    rules:
+      error: ["The request timed out while waiting for the data service.",
+              "A required value was missing from the reply.",
+              "The database connection was reset.",
+              "The language model returned an unexpected format."]
+
+  stack_trace:
+    start: "at <area>.<method>() in <file>:line <n>"
+    rules:
+      area: [BotHandler, DataService, IntentService, EmailService]
+      method: [OnMessage, GetResults, GetIntent, SendMail]
+      file: ["Handler.cs", "Data.cs", "Intent.cs", "Mail.cs"]
+      n: ["41", "118", "207", "356"]
+
+  matter_name:
+    start: "<kind> for <company>"
+    rules:
+      kind: [Annual review, Contract negotiation, Regulatory filing, Dispute resolution,
+             Financing, Licensing arrangement, Compliance audit, Restructuring, Fee arrangement,
+             Collections advice, Engagement setup]
+
+  cashbot_time_narrative:
+    start: "<entry>"
+    rules:
+      entry: ["<action> <object><tail>", "<action> <object>; <action2> <object2><tail>"]
+      action: [Review and analyze, Draft and revise, Prepare, Research, Confer regarding,
+               Attend call regarding, Finalize, Summarize, Negotiate, Reconcile]
+      action2: ["confer with <person> regarding", "update", "circulate", "follow up on"]
+      object: ["<topic>", "draft agreement", "correspondence from <company>",
+               "memorandum on <topic>", "open issues list", "closing checklist",
+               "client statement"]
+      object2: ["<topic>", "revised draft", "next steps", "comments from <person>"]
+      tail: [".", " with <person>.", " for <company>.", " ahead of deadline."]
+      topic: [the engagement terms, the fee arrangement, payment terms, the retainer agreement,
+              a billing question, the disclosure schedules, discovery responses,
+              a regulatory filing, board materials, closing deliverables,
+              a licensing framework, a settlement proposal, the escrow arrangement,
+              a collection plan]
+
+  cashbot_invoice_line:
+    start: "<line>"
+    rules:
+      line: ["Professional services: <service>", "<service> (<number> hours)",
+             "Fees for <service>"]
+      service: [corporate advisory, litigation support, contract review, regulatory analysis,
+                due diligence, transaction documents, discovery management, client counseling,
+                billing and collections support]
+
+patterns:
+  client_code: "C-{n:06d}"
+  matter_code: "M-{n:07d}"
+  invoice_number: "INV-{n:07d}"
+  credit_memo_number: "CM-{n:06d}"
+  payment_reference: "PMT-{n:08d}"
+  document_id: "ND-{n:08d}"
+  employee_code: "E{n:05d}"
+  employee_email: "employee{n:04d}@example.com"
+  billing_file_name: "BILL-{n:07d}.pdf"
+  billing_file_path: "//files.example.com/billing/BILL-{n:07d}.pdf"
+  tranche_link: "https://pay.example.com/tranche/{n:06d}"
+  activity_id: "act-{n:08d}"

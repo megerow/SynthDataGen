@@ -1,0 +1,6 @@
+# Built-in denylist. Intentionally empty in the repository: the firm's real client, matter,
+# and personnel names are NOT stored here. Deployments point SYNTHGEN_SAFETY_DIR at a
+# controlled directory containing a populated denylist.txt (see docs).
+#
+# Format: one entry per line. "re:<regex>" for a case-insensitive pattern, otherwise a term
+# matched on whole words ignoring case, accents and punctuation.

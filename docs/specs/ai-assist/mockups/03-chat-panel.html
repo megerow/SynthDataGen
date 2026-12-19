@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat panel</title>
+<link rel="stylesheet" href="../../../../src/synthgen/ui/static/bootstrap.min.css"><link rel="stylesheet" href="../../../../src/synthgen/ui/static/app.css">
+<link rel="stylesheet" href="assist.css"></head>
+<body class="has-drawer">
+<div class="shell">
+<header class="topbar"><a href="#" class="brand">SynthDataGen</a><nav><a href="#" class="current">Projects</a><a href="#" class="">Review</a><a href="#" class="">Samples</a><a href="#" class="">Safety</a><a href="#" class="">Help</a></nav><span class="who">demo.analyst · v0.1.0</span></header>
+<div class="banner">All data here is fictional. Nothing is read from, or sent to, any real system unless you choose to load into an approved sandbox database.</div>
+<main id="main"><div class="crumbs"><a href="#">Projects</a> / <strong>Example-Legal</strong> <span class="badge rounded-pill text-bg-warning">draft</span></div><p class="muted" style="margin:.1rem 0 0">A fictional law-firm schema for demos.</p><div class="nav nav-pills tabs" role="tablist"><button role="tab" class="nav-link">Overview</button><button role="tab" class="nav-link active">Settings</button><button role="tab" class="nav-link">Rules</button><button role="tab" class="nav-link">Text pools</button><button role="tab" class="nav-link">Samples</button><button role="tab" class="nav-link">Preview</button><button role="tab" class="nav-link">Run</button><button role="tab" class="nav-link">History</button><button role="tab" class="nav-link">My changes</button></div><div class="nav nav-pills tabs" role="tablist"><button role="tab" class="nav-link">General</button><button role="tab" class="nav-link">Row counts</button><button role="tab" class="nav-link">Columns</button><button role="tab" class="nav-link">Distributions</button><button role="tab" class="nav-link">Presets</button><button role="tab" class="nav-link active">Relationships</button><button role="tab" class="nav-link">Loading</button></div><section class="panel"><h2 style="font-size:1.15rem">Links between tables</h2><p class="muted">Many databases do not state their parent/child links as constraints…</p></section></main></div><aside class="drawer" aria-label="Assistant">
+<div class="drawer-head"><strong><span class="spark" style="width:1rem;height:1rem;border-radius:50%;background:linear-gradient(135deg,#818cf8,#22d3ee);display:inline-block"></span>Assistant</strong>
+<span class="tools"><button class="btn btn-outline-primary btn-sm">Clear</button><button class="btn btn-outline-primary btn-sm">Close</button></span></div>
+<div class="drawer-note">Do not paste real client data. Names of tables and columns, your settings and messages are sent to the Claude API to answer. Nothing is stored.</div><div class="msgs">
+<div class="msg user">The client_contacts table has no foreign key to clients in the DDL. How do I make the contacts point at real clients?</div>
+<div class="msg bot"><p>You can <strong>declare the link</strong> yourself. The generator then creates clients first and gives every contact a real client.</p>
+<ol><li>Open <strong>Settings › Relationships</strong>.</li><li>Choose the child table <code>client_contacts</code> and column <code>client_id</code>.</li><li>Choose the parent table <code>clients</code> and column <code>client_id</code>, then click <strong>Add link</strong>.</li></ol>
+<p>It only affects the generated data. Nothing is added to the database or the exported schema script.</p>
+<div class="cites"><a class="cite" href="#">Guide · Settings › Relationships</a><a class="cite" href="#">Guide · schema.declared_fks</a></div>
+<div class="actions"><button class="btn btn-primary btn-sm">Open Settings › Relationships</button><button class="btn btn-outline-primary btn-sm">Suggest the edit for me</button></div></div></div><div class="chips"><span class="chip">How do I skip a table?</span><span class="chip">What does my last run say?</span><span class="chip">Which columns need a generator?</span></div>
+<div class="composer"><input type="text" class="form-control" placeholder="Ask how to do something…"><button class="btn btn-primary">Send</button></div>
+</aside><div class="mock-flag">Mockup 3 · Phase 2 (chat)</div></body></html>

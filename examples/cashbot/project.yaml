@@ -1,0 +1,4 @@
+name: Example-CashBot
+description: Fictional finance, billing and collections schema shaped like the data behind a chatbot, with fixed lookup rows. A worked example.
+ddl: schema.sql
+configs: [config.yaml]

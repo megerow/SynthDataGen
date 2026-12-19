@@ -1,0 +1,164 @@
+# yaml-language-server: $schema=../../schema/config.schema.json
+# Example config for the fictional legal schema. All figures are invented placeholders;
+# replace them with cleared aggregate statistics before relying on the distributions.
+version: 1
+seed: 20261112
+
+schema:
+  ddl: schema.sql
+
+volumes:
+  practice_groups: 8
+  offices: 6
+  clients: 200
+  client_contacts: 500
+  timekeepers: 120
+  rate_cards: 25
+  matters: 600
+  matter_timekeepers: 1500
+  invoices: 900
+  invoice_lines: 2400
+  time_entries: 12000
+  conflict_checks: 650
+
+distributions:
+  matters_per_client:
+    type: lognormal
+    median: 2
+    p90: 9
+  hours_per_entry:
+    type: lognormal
+    median: 1.2
+    p90: 4.5
+
+tables:
+  practice_groups:
+    columns:
+      name: {generator: practice_area}
+  offices:
+    columns:
+      name: {generator: office_name}
+      city: {generator: city_name}
+      country: {generator: country_code}
+  clients:
+    columns:
+      client_number: {generator: pattern, pattern: "C-{n:06d}"}
+      name: {generator: company_name}
+      closed_on: {generator: date_offset, from: opened_on, min_days: 365, max_days: 3650,
+                   not_after: "2025-06-30", null_rate: 0.8}
+      opened_on: {generator: date_range, start: "2005-01-01", end: "2024-12-31"}
+      status:
+        generator: choice
+        values: {active: 0.7, inactive: 0.2, archived: 0.1}
+  client_contacts:
+    columns:
+      full_name: {generator: person_name}
+      email: {generator: email, null_rate: 0.1}
+      phone: {generator: phone, null_rate: 0.2}
+      is_primary: {generator: boolean, true_probability: 0.3}
+  timekeepers:
+    columns:
+      employee_number: {generator: pattern, pattern: "E{n:05d}"}
+      full_name: {generator: person_name}
+      hired_on: {generator: date_range, start: "2000-01-01", end: "2024-06-30"}
+      left_on: {generator: date_offset, from: hired_on, min_days: 365, max_days: 7000,
+                not_after: "2025-06-30", null_rate: 0.85}
+      level:
+        generator: choice
+        values: {partner: 0.15, counsel: 0.1, associate: 0.4, paralegal: 0.25, staff: 0.1}
+  rate_cards:
+    columns:
+      currency: {generator: choice, values: [USD, EUR, GBP]}
+      effective_from: {generator: date_range, start: "2018-01-01", end: "2025-01-01"}
+      hourly_rate: {generator: decimal_range, min: 150, max: 1500}
+  matters:
+    columns:
+      matter_number: {generator: pattern, pattern: "M-{n:07d}"}
+      title: {generator: matter_title}
+      description: {generator: text, template: matter_description, null_rate: 0.1}
+      matter_type:
+        generator: choice
+        values: [Transaction, Litigation, Advisory, Regulatory, Intellectual Property]
+      opened_on: {generator: date_offset, from: client.opened_on, via: {client: fk_matters_client},
+                  min_days: 0, max_days: 2500, not_after: "2025-06-30"}
+      closed_on: {generator: date_offset, from: opened_on, min_days: 30, max_days: 1500,
+                  not_after: "2025-06-30", null_rate: 0.5}
+      client_id: {generator: foreign_key, distribution: matters_per_client}
+  matter_timekeepers:
+    columns:
+      role: {generator: choice, values: [lead, supporting, reviewer]}
+      assigned_on: {generator: date_offset, from: matter.opened_on, via: {matter: fk_mt_matter},
+                    min_days: 0, max_days: 120, not_after: "2025-06-30"}
+  invoices:
+    columns:
+      invoice_number: {generator: pattern, pattern: "INV-{n:07d}"}
+      issued_on: {generator: date_range, start: "2018-01-01", end: "2025-06-30"}
+      due_on: {generator: date_offset, from: issued_on, min_days: 15, max_days: 60}
+      total_amount:
+        generator: aggregate
+        function: sum
+        table: invoice_lines
+        fk: fk_invoice_lines_invoice
+        expression: amount
+      currency: {generator: choice, values: [USD, EUR, GBP]}
+  invoice_lines:
+    columns:
+      description: {generator: text, template: invoice_line_description, null_rate: 0.1}
+      amount:
+        generator: aggregate
+        function: sum
+        table: time_entries
+        fk: fk_time_entries_line
+        expression: hours * rate
+      matter_id:
+        generator: foreign_key
+        via: {invoice: fk_invoice_lines_invoice}
+        match: "candidate.client_id = invoice.client_id"
+  time_entries:
+    columns:
+      work_date: {generator: date_offset, from: assignment.assigned_on,
+                  via: {assignment: fk_time_entries_mt}, min_days: 0, max_days: 900,
+                  not_after: "2025-06-30"}
+      hours: {generator: decimal_range, min: 0.1, max: 10, scale: 1, distribution: hours_per_entry}
+      rate: {generator: decimal_range, min: 150, max: 1500}
+      narrative: {generator: text, template: time_narrative, null_rate: 0.05}
+      billing_code: {generator: billing_code, null_rate: 0.1}
+      invoice_line_id:
+        generator: foreign_key
+        null_rate: 0.3
+        match: "candidate.matter_id = matter_id"
+  conflict_checks:
+    columns:
+      checked_on: {generator: date_offset, from: matter.opened_on,
+                   via: {matter: fk_conflict_checks_matter}, min_days: -30, max_days: 0}
+      notes: {generator: text, template: conflict_note, null_rate: 0.3}
+
+rules:
+  - name: matter_closed_after_opened
+    table: matters
+    expression: closed_on IS NULL OR closed_on >= opened_on
+    description: A matter cannot close before it opens.
+  - name: matter_opens_after_client
+    table: matters
+    via: {client: fk_matters_client}
+    expression: opened_on >= client.opened_on
+    description: A matter cannot open before its client relationship does.
+
+edge_cases:
+  rate: 0.01
+  kinds: [null_value, long_string, unicode, boundary_date]
+
+# Named run settings. Choose one with `--preset NAME`; nothing else in this file changes.
+presets:
+  demo:
+    description: A small set for demos and quick checks (about a tenth of the full size).
+    volume_scale: 0.1
+    edge_rate: 0.02
+  load-test:
+    description: A larger set, five times the full size, with a different seed. Small lookup tables stay small.
+    seed: 777
+    volume_scale: 5
+    volumes: {practice_groups: 8, offices: 6}
+  one-big-client:
+    description: Full size, but only one client, so every matter and invoice belongs to it.
+    volumes: {clients: 1}
