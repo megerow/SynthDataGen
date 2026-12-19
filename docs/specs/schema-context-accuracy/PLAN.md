@@ -11,7 +11,7 @@ Approved (owner, 2026-12-18)
 - [x] 2. Test first (`tests/test_docs_dictionary.py`), then build: `ColumnDoc.allowed_values` /
       `values_truncated` / `unique` / `range` and `TableDoc.checks` / `approx_rows`. Test the caps, and test
       that config choice values never appear.
-- [ ] 3. Source identity and stable IDs:
+- [x] 3. Source identity and stable IDs:
       - `source_id` in `project.yaml`, with `Workspace.set_source_id`, its format check and its default
       - `docs/ids.py` with the default ID rule, clash suffixes and link IDs
       - optional pinned `id` keys on table entries and in `column_docs`, checked by the loader for format

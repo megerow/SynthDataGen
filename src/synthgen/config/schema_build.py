@@ -7,12 +7,16 @@ import json
 from pathlib import Path
 
 from synthgen.config.generators import COMMON_PARAMS, GENERATORS
+from synthgen.docs.ids import COLUMN_PART, TABLE_ID
 
 SCHEMA_PATH = Path(__file__).resolve().parents[3] / "schema" / "config.schema.json"
 # "null_value", not "null": an unquoted null in YAML parses as None, not the string.
 EDGE_CASE_KINDS = ["null_value", "long_string", "unicode", "boundary_date", "boundary_number"]
 DOC_TEXT_MAX = 2000   # longest description of a table or column
 DOC_LABEL_MAX = 120   # longest label (a short concept name)
+# Stable IDs: a table ID may carry one schema part, a column ID is one part (synthgen/docs/ids.py).
+TABLE_ID_PATTERN = TABLE_ID.pattern
+COLUMN_ID_PATTERN = COLUMN_PART.pattern
 DISTRIBUTION_TYPES = {
     "lognormal": {"median": {"type": "number", "exclusiveMinimum": 0},
                   "p90": {"type": "number", "exclusiveMinimum": 0}},
@@ -253,6 +257,13 @@ def build_config_schema() -> dict:
                             "type": "string", "maxLength": DOC_LABEL_MAX,
                             "description": "Short concept name for the table, e.g. Company.",
                         },
+                        "id": {
+                            "type": "string", "pattern": TABLE_ID_PATTERN,
+                            "description": ("Pins the table's stable ID in documentation "
+                                            "exports, so it stays the same after a rename. "
+                                            "Without it the ID is made from the name."),
+                            "examples": ["pb.company"],
+                        },
                         "exclude_columns": {
                             "type": "array", "items": {"type": "string"},
                             "description": ("Columns of this table to leave out of the project: "
@@ -274,6 +285,9 @@ def build_config_schema() -> dict:
                                 "properties": {
                                     "description": {"type": "string", "maxLength": DOC_TEXT_MAX},
                                     "label": {"type": "string", "maxLength": DOC_LABEL_MAX},
+                                    "id": {"type": "string", "pattern": COLUMN_ID_PATTERN,
+                                           "description": ("Pins the column part of its stable "
+                                                           "ID, kept across a rename.")},
                                 },
                             },
                         },

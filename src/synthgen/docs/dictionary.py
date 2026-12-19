@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from synthgen.checks import allowed_values
+from synthgen.docs import ids
 from synthgen.erd import links_between
 from synthgen.schema.model import Column, Schema, Table
 
@@ -50,6 +51,7 @@ class ColumnDoc:
     values_truncated: bool = False                       # some allowed values were left out
     unique: bool = False                                 # a single-column UNIQUE constraint
     range: dict[str, str] = field(default_factory=dict)  # min/max/start/end of its generator
+    id: str = ""                                         # stable ID (see docs/ids.py)
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,7 @@ class TableDoc:
     label: str = ""
     checks: list[str] = field(default_factory=list)      # CHECK predicates that list no values
     approx_rows: int | None = None                       # the config's volume for the table
+    id: str = ""                                         # stable ID (see docs/ids.py)
 
 
 @dataclass(frozen=True)
@@ -74,6 +77,7 @@ class LinkDoc:
     declared: bool
     optional: bool                                       # child columns may be empty
     one_to_one: bool
+    id: str = ""                                         # stable ID (see docs/ids.py)
 
 
 @dataclass(frozen=True)
@@ -186,7 +190,7 @@ def _approx_rows(data: dict, table: Table, overlay: dict) -> int | None:
 
 
 def _column_docs(table: Table, parents: dict[tuple[str, str], tuple[list[str], bool]],
-                 overlay: dict) -> list[ColumnDoc]:
+                 overlay: dict, table_id: str) -> list[ColumnDoc]:
     """Build the ColumnDoc rows of ``table`` from its overlay and the link lookup
     ``parents`` (keyed by child table and lower-case column).
     """
@@ -194,6 +198,8 @@ def _column_docs(table: Table, parents: dict[tuple[str, str], tuple[list[str], b
     docs = _mapping(overlay.get("column_docs"))
     pk = {c.lower() for c in table.primary_key}
     unique = _unique_columns(table)
+    col_ids = ids.column_ids(table_id, [c.name for c in table.columns],
+                             {k: _mapping(v).get("id") for k, v in docs.items()})
     out = []
     for col in table.columns:
         generator, settings = _generator_summary(columns.get(col.name))
@@ -207,7 +213,7 @@ def _column_docs(table: Table, parents: dict[tuple[str, str], tuple[list[str], b
             description=_text(note.get("description")), label=_text(note.get("label")),
             allowed_values=values, values_truncated=truncated,
             unique=col.name.lower() in unique and col.name.lower() not in pk,
-            range={k: settings[k] for k in _RANGE if k in settings}))
+            range={k: settings[k] for k in _RANGE if k in settings}, id=col_ids[col.name]))
     return out
 
 
@@ -219,20 +225,31 @@ def build_dictionary(schema: Schema, data: dict, *, tables: Iterable[str] | None
     shown = sorted((t for t in schema.tables.values() if wanted is None or t.full_name in wanted),
                    key=lambda t: (t.full_name.casefold(), t.full_name))
     names = [t.full_name for t in shown]
+    every = list(schema.tables.values())
+    table_id = ids.table_ids([t.full_name for t in every],
+                             {t.full_name: _overlay(data, t).get("id") for t in every})
     links = links_between(schema, names)
     parents: dict[tuple[str, str], tuple[list[str], bool]] = {}
     link_docs = []
     for link in links:
         for col, ref in zip(link.columns, link.ref_columns, strict=False):
             parents[(link.child, col.lower())] = ([f"{link.parent}.{ref}"], link.declared)
+        child = schema.tables[link.child]
+        child_cols = ids.column_ids(
+            table_id[link.child], [c.name for c in child.columns],
+            {k: _mapping(v).get("id")
+             for k, v in _mapping(_overlay(data, child).get("column_docs")).items()})
         link_docs.append(LinkDoc(link.parent, link.child, link.columns, link.ref_columns,
-                                 link.declared, link.optional, link.one_to_one))
+                                 link.declared, link.optional, link.one_to_one,
+                                 id=ids.link_id(table_id[link.child], table_id[link.parent],
+                                                [child_cols[c] for c in link.columns])))
     out = []
     for table in shown:
         overlay = _overlay(data, table)
         out.append(TableDoc(
-            name=table.full_name, columns=_column_docs(table, parents, overlay),
+            name=table.full_name,
+            columns=_column_docs(table, parents, overlay, table_id[table.full_name]),
             primary_key=table.primary_key, description=_text(overlay.get("description")),
             label=_text(overlay.get("label")), checks=_other_checks(table),
-            approx_rows=_approx_rows(data, table, overlay)))
+            approx_rows=_approx_rows(data, table, overlay), id=table_id[table.full_name]))
     return Dictionary(out, link_docs)

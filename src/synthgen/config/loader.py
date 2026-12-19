@@ -269,7 +269,14 @@ def _semantic_issues(path: Path, data: dict, locate) -> tuple[Config | None, lis
     project_lists = _ListSource(path, data, err)
     expanded_tables: dict[str, dict[str, dict[str, Any]]] = {}
     table_docs: dict[str, dict[str, Any]] = {}
+    pinned_tables: dict[str, str] = {}
     for tname, overlay in tables.items():
+        pin = overlay.get("id") if isinstance(overlay, dict) else None
+        if pin in pinned_tables:
+            err(f"tables {pinned_tables[pin]!r} and {tname!r} pin the same id {pin!r}",
+                "tables", tname, "id")
+        elif pin:
+            pinned_tables[pin] = tname
         table = schema.tables.get(tname)
         if table is None:
             err(f"unknown table {tname!r}", "tables", tname)
@@ -356,8 +363,10 @@ def _semantic_issues(path: Path, data: dict, locate) -> tuple[Config | None, lis
 
 def _table_docs(overlay: dict, table, tname: str, err) -> dict[str, Any]:
     """Collect the description and label of a table and its columns (documentation only)."""
-    docs: dict[str, Any] = {k: overlay[k] for k in ("description", "label") if k in overlay}
+    docs: dict[str, Any] = {k: overlay[k] for k in ("description", "label", "id")
+                            if k in overlay}
     columns: dict[str, dict[str, str]] = {}
+    pinned: dict[str, str] = {}
     for cname, entry in (overlay.get("column_docs") or {}).items():
         try:
             table.column(cname)
@@ -366,6 +375,12 @@ def _table_docs(overlay: dict, table, tname: str, err) -> dict[str, Any]:
             continue
         if entry:
             columns[cname] = dict(entry)
+            pin = entry.get("id")
+            if pin in pinned:
+                err(f"columns {pinned[pin]!r} and {cname!r} pin the same id {pin!r}",
+                    "tables", tname, "column_docs", cname, "id")
+            elif pin:
+                pinned[pin] = cname
     if columns:
         docs["columns"] = columns
     return docs

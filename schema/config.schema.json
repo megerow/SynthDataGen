@@ -456,6 +456,14 @@
             "maxLength": 120,
             "description": "Short concept name for the table, e.g. Company."
           },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_]{0,62}(\\.[a-z0-9][a-z0-9_]{0,62})?$",
+            "description": "Pins the table's stable ID in documentation exports, so it stays the same after a rename. Without it the ID is made from the name.",
+            "examples": [
+              "pb.company"
+            ]
+          },
           "exclude_columns": {
             "type": "array",
             "items": {
@@ -482,6 +490,11 @@
                 "label": {
                   "type": "string",
                   "maxLength": 120
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_]{0,62}$",
+                  "description": "Pins the column part of its stable ID, kept across a rename."
                 }
               }
             }
