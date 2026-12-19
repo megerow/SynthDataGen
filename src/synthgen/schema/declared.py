@@ -26,6 +26,18 @@ class DeclaredProblem:
     severity: str = "error"
 
 
+def declared_shape_ok(entry: Any) -> bool:
+    """Whether a declared-key entry has the shape the loader expects (bad ones are shown by the
+    config check, not here)."""
+    return (isinstance(entry, dict) and isinstance(entry.get("table"), str)
+            and isinstance(entry.get("columns"), list)
+            and isinstance(entry.get("references"), dict)
+            and isinstance(entry["references"].get("table"), str)
+            and isinstance(entry["references"].get("columns"), list)
+            and len(entry["columns"]) == len(entry["references"]["columns"])
+            and all(isinstance(c, str) for c in entry["columns"] + entry["references"]["columns"]))
+
+
 def declared_name(table: str, columns: Iterable[str]) -> str:
     """The generated name of a declared key with no name of its own."""
     return "declared_" + _NAME_UNSAFE.sub("_", f"{table}_{'_'.join(columns)}").strip("_")

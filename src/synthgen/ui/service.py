@@ -28,7 +28,7 @@ from synthgen.schema.additions import (
     combined_ddl,
     restrict,
 )
-from synthgen.schema.declared import apply_declared_fks
+from synthgen.schema.declared import apply_declared_fks, declared_shape_ok
 from synthgen.schema.model import Schema
 from synthgen.schema.report import build_report
 from synthgen.ui import docs as docs_files
@@ -47,16 +47,7 @@ class UiError(Exception):
         self.status = status
 
 
-def _declared_shape_ok(entry: Any) -> bool:
-    """Whether a declared-key entry has the shape the loader expects (bad ones are shown by the
-    config check, not here)."""
-    return (isinstance(entry, dict) and isinstance(entry.get("table"), str)
-            and isinstance(entry.get("columns"), list)
-            and isinstance(entry.get("references"), dict)
-            and isinstance(entry["references"].get("table"), str)
-            and isinstance(entry["references"].get("columns"), list)
-            and len(entry["columns"]) == len(entry["references"]["columns"])
-            and all(isinstance(c, str) for c in entry["columns"] + entry["references"]["columns"]))
+_declared_shape_ok = declared_shape_ok           # kept for older imports
 
 
 class Service:

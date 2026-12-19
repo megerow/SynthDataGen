@@ -67,6 +67,9 @@ def _normalize_check(expression: str) -> str:
         return " ".join(expression.lower().split())
 
 
+normalize_check = _normalize_check                  # public name, for schema fingerprints
+
+
 def _fk_key(fk: ForeignKey) -> tuple:
     return (tuple(c.lower() for c in fk.columns), fk.ref_table.lower(),
             tuple(c.lower() for c in fk.ref_columns))

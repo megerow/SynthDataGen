@@ -13,6 +13,7 @@ import csv
 import html
 import io
 import re
+import zipfile
 
 import openpyxl
 from openpyxl.styles import Alignment
@@ -21,6 +22,10 @@ from synthgen import xlsxfmt
 from synthgen.docs.dictionary import ColumnDoc, Dictionary, LinkDoc, TableDoc, allowed_text
 
 _FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+# Fixed times so the same dictionary always gives the same XLSX bytes (exports are fingerprinted).
+XLSX_TIME = "2026-01-01T00:00:00Z"
+_ZIP_TIME = (2026, 1, 1, 0, 0, 0)
+_CORE_TIME = re.compile(r"(<dcterms:(?:created|modified)[^>]*>)[^<]*(</dcterms:)")
 _MD_SPECIAL = re.compile(r"([\\`*_\[\]|~#])")
 COLUMN_HEADER = ["Table", "Column", "Type", "Nullable", "Primary key", "Identity", "Links to",
                  "Link declared", "Generator", "Label", "Description", "Unique",
@@ -192,6 +197,23 @@ def to_xlsx(d: Dictionary) -> bytes:
         _format_sheet(sheet, header, rows, f"tbl{name}")
     out = io.BytesIO()
     book.save(out)
+    return _stable_zip(out.getvalue())
+
+
+def _stable_zip(data: bytes) -> bytes:
+    """The same workbook with fixed document times and fixed entry times, in the same order."""
+    source = zipfile.ZipFile(io.BytesIO(data))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as target:
+        for info in source.infolist():
+            payload = source.read(info)
+            if info.filename == "docProps/core.xml":
+                payload = _CORE_TIME.sub(rf"\g<1>{XLSX_TIME}\g<2>",
+                                         payload.decode("utf-8")).encode("utf-8")
+            entry = zipfile.ZipInfo(info.filename, date_time=_ZIP_TIME)
+            entry.compress_type = info.compress_type
+            entry.external_attr = 0o600 << 16
+            target.writestr(entry, payload)
     return out.getvalue()
 
 

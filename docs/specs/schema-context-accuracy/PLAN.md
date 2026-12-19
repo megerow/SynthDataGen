@@ -38,7 +38,7 @@ Approved (owner, 2026-12-18)
 - [x] 7. Bundle: `queries/<name>.sql` and `source_id` in `projectbundle.py`. Export and import run the leak
       check, and an import whose `source_id` clashes with another project is refused. Tests in
       `tests/test_projectbundle.py`.
-- [ ] 8. Export manifest and command line:
+- [x] 8. Export manifest and command line:
       - `docs/manifest.py` with `MANIFEST_SCHEMA`, published as `schema/docs-manifest.schema.json`
       - schema fingerprint (reusing the normalisation in `schema/diff.py`) and an `ids` map
       - move the core export to `docs/export.py`, leaving `ui/docs.py` as a thin wrapper
