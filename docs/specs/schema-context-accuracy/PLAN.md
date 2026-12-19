@@ -83,7 +83,7 @@ Approved (owner, 2026-12-18)
       `reviewed` mark on a changed table is not cleared automatically, because that would change the
       user's settings unasked. A `review-stale` hint names those tables, and the user clears or keeps
       the mark. The assistant may never propose `reviewed` or a pinned `id`.
-- [ ] 12. Export contract: write `docs/export-contract.md` (layout, manifest, pack, ontology conventions,
+- [x] 12. Export contract: write `docs/export-contract.md` (layout, manifest, pack, ontology conventions,
       `sdg:` vocabulary, query header, ID rules, versioning policy, and a worked example from the legal
       example and the zip layout). Add `tests/test_export_contract.py`: the page's examples validate against the published
       schemas, every manifest and pack field is named in the page, and a reader that does not import
