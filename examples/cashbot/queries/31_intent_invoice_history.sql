@@ -1,3 +1,5 @@
+-- question: What invoices has this client been sent, optionally for one matter?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_GetResultsByIntent_RAG (InvoiceHistory)
 -- params: client_code, matter_code
 -- columns: InvoiceNumber, InvoiceDate, TotalAmount, PaidAmount, Currency

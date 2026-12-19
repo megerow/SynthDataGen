@@ -1,3 +1,5 @@
+-- question: What e-mail templates are available?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_GetEmailTemplates
 -- params: 
 -- columns: TemplateName, Body

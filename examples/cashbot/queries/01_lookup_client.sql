@@ -1,3 +1,5 @@
+-- question: Which clients have a name or code containing this text?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_LookupClient
 -- params: text, user_email
 -- columns: ClientCode, ClientName, ClientUno

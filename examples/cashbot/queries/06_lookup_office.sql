@@ -1,3 +1,5 @@
+-- question: Which offices have a name or code containing this text?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_LookupOffice
 -- params: text, user_email
 -- columns: OfficeName, OfficeCode, OfficeVal

@@ -1,3 +1,5 @@
+-- question: What are this client's most recent invoices?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_GetResultsByIntent_RAG (BillingRecent)
 -- params: client_code
 -- columns: InvoiceNumber, InvoiceDate, TotalAmount, OutstandingAmount

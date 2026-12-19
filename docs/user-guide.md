@@ -230,6 +230,27 @@ Things to know:
   export it again from a matching version.
 - Each export and import adds a line to `transfers.log` in the workspace (who, when, the file's checksum).
 
+### Documentation, and the export for MCP
+
+The **Documentation** tab makes a data dictionary, a data model document, a draft ontology and an *LLM pack* that helps a
+model write SQL. They are made from names, types, keys, the values the DDL's CHECKs allow, and the descriptions people
+write, never from data. Three things make the pack more accurate:
+
+- **Descriptions.** Describe the keys, links and coded columns first; the tab shows how many columns are described, and
+  the Suggestions panel names the ones still blank. When the owner allows it, the assistant can suggest descriptions (it
+  sees only names and the descriptions already written).
+- **Example queries.** *Add an example query* saves a question and one read-only SQL query that answers it. It is saved
+  only when it parses and names tables that exist, and only after you confirm it is fictional. Pairs live in the
+  project's `queries/` folder and travel with an exported project.
+- **Review marks.** *Mark reviewed* says a person has checked a table. It counts once the draft holding it is adopted.
+
+**Download for MCP** (or `synthgen docs CONFIG --zip FILE.sdgdocs.zip`) writes everything as one file for an MCP server
+or another tool. The file holds the documents, the example queries, their JSON Schemas, and a manifest with each file's
+hash. The same project always gives the same bytes. Tools keep it under the project's **source ID** (set on the
+Overview tab). Set that before the first export, because a tool sees a new ID as a new source. The file is described for
+tool builders in [the export contract](export-contract.md). It is not a project file, and *Import a project file*
+refuses it.
+
 ### SQL login (user name and password)
 
 By default the tool signs in with your Microsoft account (Entra ID) and never uses a password. A server that only

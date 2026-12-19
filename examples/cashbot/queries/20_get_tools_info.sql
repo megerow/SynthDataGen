@@ -1,3 +1,5 @@
+-- question: What are this client's receivables, unbilled work, retainer balance and unapplied cash?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_GetToolsInfo
 -- params: client_code, user_email
 -- columns: ClientCode, ClientName, CollectionAttorneyName, ClientAddress, ARFees, ARCost, ARFeesAndCost, WIPFees, WIPCost, WIPFeesAndCost, RetainerBalance, UnappliedBalance

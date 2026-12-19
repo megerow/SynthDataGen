@@ -1,3 +1,5 @@
+-- question: When did this client last pay, and how much?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_GetResultsByIntent_RAG (last payment)
 -- params: client_code
 -- columns: ClientCode, PaymentDate, Amount, Method

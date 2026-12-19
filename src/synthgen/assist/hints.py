@@ -37,6 +37,7 @@ class ProjectState:
     has_draft: bool = False
     draft_base: str = "same"                     # "same", "changed" or "unknown"
     previewed: bool = False                      # has a preview been built this session?
+    exported: dict[str, Any] | None = None       # the last export's IDs (docs/snapshot.py)
 
 
 def _listed(items: list[str]) -> str:
@@ -223,7 +224,107 @@ def _preview(state: ProjectState) -> list[Hint]:
                  "A preview shows a small sample and runs the checks.", {"tab": "preview"})]
 
 
-RULES = (_config_problems, _needs_generator, _pools, _links, _draft, _preview)
+DESCRIBED_ENOUGH = 0.8          # the share of described columns at which the hint stops
+
+
+def _descriptions(state: ProjectState) -> list[Hint]:
+    """Few columns described: an LLM writing SQL guesses more. Keys, links and coded columns
+    first."""
+    from synthgen.docs.dictionary import build_dictionary
+
+    d = build_dictionary(state.schema, state.config)
+    columns = [(t, c) for t in d.tables for c in t.columns]
+    described = sum(1 for _, c in columns if c.description)
+    if not columns or described / len(columns) >= DESCRIBED_ENOUGH:
+        return []
+    first = [f"{t.name}.{c.name}" for t, c in columns if not c.description
+             and (c.primary_key or c.links_to or c.allowed_values or c.unique)]
+    rest = [f"{t.name}.{c.name}" for t, c in columns if not c.description
+            and f"{t.name}.{c.name}" not in first]
+    return [Hint("descriptions", "info",
+                 f"{described} of {len(columns)} columns have a description.",
+                 "An LLM or MCP server writing SQL from the documentation guesses less when the "
+                 "columns are described. Start with the keys, links and coded columns: "
+                 f"{_listed(first + rest)}.", {"tab": "docs"})]
+
+
+def _renames(state: ProjectState) -> list[Hint]:
+    """Tables or columns whose stable ID changed since the last export for MCP (renamed in the DDL,
+    or removed), with the pin that keeps the old ID."""
+    from synthgen.docs.snapshot import make_snapshot
+
+    old = (state.exported or {}).get("tables")
+    if not isinstance(old, dict) or not old:
+        return []
+    now = make_snapshot(state.schema, state.config, "")["tables"]
+    new_ids = [i for i in now if i not in old]
+    by_shape: dict[str, list[str]] = {}
+    for i in new_ids:
+        by_shape.setdefault(now[i]["shape"], []).append(i)
+    pins: list[str] = []
+    gone: list[str] = []
+    for old_id, before in old.items():
+        if not isinstance(before, dict):
+            continue
+        if old_id not in now:
+            same = by_shape.get(before.get("shape"), [])
+            if len(same) == 1:
+                pins.append(f"{now[same[0]]['name']} looks like {before.get('name')} renamed: set "
+                            f"tables.{now[same[0]]['name']}.id to {old_id}")
+            else:
+                gone.append(str(before.get("name")))
+            continue
+        cols_before = before.get("columns") if isinstance(before.get("columns"), dict) else {}
+        cols_now = now[old_id]["columns"]
+        lost = [c for c in cols_before if c not in cols_now]
+        added = [c for c in cols_now if c not in cols_before]
+        if len(lost) == 1 and len(added) == 1 and \
+                (cols_before[lost[0]] or {}).get("type") == cols_now[added[0]]["type"]:
+            table = now[old_id]["name"]
+            pins.append(f"{table}.{cols_now[added[0]]['name']} looks like "
+                        f"{(cols_before[lost[0]] or {}).get('name')} renamed: set "
+                        f"tables.{table}.column_docs.{cols_now[added[0]]['name']}.id to "
+                        f"{lost[0].rsplit('.', 1)[-1]}")
+        else:
+            gone += [f"{now[old_id]['name']}.{(cols_before[c] or {}).get('name')}" for c in lost]
+    if not pins and not gone:
+        return []
+    why = "A tool that loaded the last export for MCP knows them by their old IDs. "
+    if pins:
+        why += "To keep the old ID, pin it in Settings: " + "; ".join(pins[:MAX_LISTED]) + ". "
+    if gone:
+        why += f"Gone, or renamed beyond recognition: {_listed(gone)}. "
+    n = len(pins) + len(gone)
+    return [Hint("renamed-since-export", "warn",
+                 f"{n} {_plural(n, 'table or column has', 'tables or columns have')} a different "
+                 "ID than in the last export for MCP.", why.strip(), {"tab": "docs"})]
+
+
+def _review_stale(state: ProjectState) -> list[Hint]:
+    """Tables still marked reviewed whose structure changed since the last export for MCP."""
+    from synthgen.docs.dictionary import marked_reviewed
+    from synthgen.docs.snapshot import make_snapshot
+
+    old = (state.exported or {}).get("tables")
+    if not isinstance(old, dict) or not old:
+        return []
+    now = make_snapshot(state.schema, state.config, "")["tables"]
+    by_name = {t.full_name: t for t in state.schema.tables.values()}
+    stale = [now[i]["name"] for i in now if i in old and isinstance(old[i], dict)
+             and old[i].get("shape") != now[i]["shape"]
+             and marked_reviewed(state.config, by_name[now[i]["name"]])]
+    if not stale:
+        return []
+    n = len(stale)
+    return [Hint("review-stale", "warn",
+                 f"{n} {_plural(n, 'table', 'tables')} changed since the last export for MCP but "
+                 f"{_plural(n, 'is', 'are')} still marked reviewed.",
+                 f"{_listed(stale)}. Check {_plural(n, 'it', 'them')} again on the Documentation "
+                 "tab, then keep or clear the mark.", {"tab": "docs"})]
+
+
+RULES = (_config_problems, _needs_generator, _pools, _links, _renames, _review_stale,
+         _descriptions, _draft, _preview)
 
 
 def build_hints(state: ProjectState) -> list[Hint]:

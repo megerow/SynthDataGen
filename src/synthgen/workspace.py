@@ -31,6 +31,7 @@ import yaml
 
 from synthgen import __version__
 from synthgen.config import check_config
+from synthgen.docs.ids import SOURCE_ID, default_source_id
 from synthgen.fsutil import atomic_write_text, read_script
 
 WORKSPACE_ENV = "SYNTHGEN_WORKSPACE"
@@ -90,6 +91,19 @@ class Project:
     @property
     def ddl_path(self) -> Path:
         return self.path / self.manifest["ddl"]
+
+    @property
+    def source_id(self) -> str:
+        """What documentation exports name as their source: set in ``project.yaml``, or made
+        from the project name."""
+        value = self.manifest.get("source_id")
+        if isinstance(value, str) and SOURCE_ID.match(value):
+            return value
+        return default_source_id(self.name)
+
+    @property
+    def source_id_is_set(self) -> bool:
+        return isinstance(self.manifest.get("source_id"), str)
 
     @property
     def configs(self) -> list[str]:
@@ -285,6 +299,23 @@ class Workspace:
         project = self.project(name)
         manifest = dict(project.manifest)
         manifest["description"] = description
+        atomic_write_text(project.path / MANIFEST, yaml.safe_dump(manifest, sort_keys=False))
+        return self.project(name)
+
+    def set_source_id(self, name: str, source_id: str) -> Project:
+        """Set the ID that documentation exports name as their source. It must fit the format and
+        not be another project's ID in this workspace."""
+        source_id = source_id.strip()
+        if not SOURCE_ID.match(source_id):
+            raise WorkspaceError("a source ID is 3 to 63 characters: lower-case letters, digits "
+                                 "and '-', starting with a letter")
+        project = self.project(name)
+        for other in self.list_projects():
+            if other.name != project.name and other.source_id == source_id:
+                raise WorkspaceError(f"project {other.name!r} already uses the source ID "
+                                     f"{source_id!r}")
+        manifest = dict(project.manifest)
+        manifest["source_id"] = source_id
         atomic_write_text(project.path / MANIFEST, yaml.safe_dump(manifest, sort_keys=False))
         return self.project(name)
 

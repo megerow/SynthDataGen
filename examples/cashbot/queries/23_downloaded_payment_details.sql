@@ -1,3 +1,5 @@
+-- question: Do the amounts in this bulk payment file match what is outstanding on each invoice?
+-- dialect: sqlite
 -- proc: _sp_Get_DownloadedGooglePaymentDetails
 -- params: payment_json
 -- columns: InvoiceNumber, ClientCode, InvoiceTotal, PaidAmount, Outstanding, UploadedAmount, MatchesOutstanding

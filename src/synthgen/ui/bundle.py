@@ -24,6 +24,7 @@ from synthgen.ui.service import Service, UiError
 
 FILE_FIELD = File(...)       # module-level defaults, as FastAPI expects
 NAME_FIELD = Form("")
+SOURCE_ID_FIELD = Form("")
 
 
 def _export(service: Service, name: str) -> tuple[bytes, dict[str, Any]]:
@@ -51,15 +52,18 @@ def register_bundle_routes(app: FastAPI, service: Service) -> None:
                         headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
     @app.post("/api/projects/import")
-    async def import_(file: UploadFile = FILE_FIELD, name: str = NAME_FIELD) -> Any:
+    async def import_(file: UploadFile = FILE_FIELD, name: str = NAME_FIELD,
+                      source_id: str = SOURCE_ID_FIELD) -> Any:
         data = await file.read(MAX_UPLOAD_BYTES + 1)
         try:
             result = import_project(service.workspace, data, name.strip() or None,
-                                    by=service.user)
+                                    by=service.user, source_id=source_id.strip() or None)
         except BundleError as exc:
             return JSONResponse({"error": "; ".join(exc.problems[:3])
                                  + (f" (and {len(exc.problems) - 3} more)"
                                     if len(exc.problems) > 3 else ""),
-                                 "problems": exc.problems, "name_taken": exc.name_taken},
-                                status_code=409 if exc.name_taken else 400)
+                                 "problems": exc.problems, "name_taken": exc.name_taken,
+                                 "source_id_taken": exc.source_id_taken},
+                                status_code=409 if exc.name_taken or exc.source_id_taken
+                                else 400)
         return result.to_dict()

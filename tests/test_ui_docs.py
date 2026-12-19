@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import zipfile
 
 import openpyxl
 import pytest
@@ -193,3 +194,168 @@ def test_the_documentation_page_has_the_column_dialog_and_roomy_table_fields(tmp
                    "Table label", "h('textarea'", "TEXT_MAX = 2000", "LABEL_MAX = 120"):
         assert needle in script, needle
     assert ".docs-dialog::backdrop" in css and ".docs-preview" in css
+
+
+LEAKY_DDL = """
+CREATE TABLE PB.Company (CompanyID INT NOT NULL PRIMARY KEY,
+    Contact VARCHAR(60) NULL CHECK (Contact IN ('none', 'jane.roe@realfirm.com')));
+"""
+
+
+@pytest.mark.parametrize("fmt", ["md", "csv", "xlsx", "html", "ttl", "llm-md", "llm-json"])
+def test_a_check_value_that_looks_real_blocks_every_format(tmp_path, fmt):
+    with make_client(tmp_path, "alice") as c:
+        c.post("/api/projects", data={"name": "Pb", "description": "d"},
+               files={"ddl": ("schema.sql", io.BytesIO(LEAKY_DDL.encode()), "text/plain")})
+        reply = c.get(f"{BASE}/docs/download?config=config.yaml&format={fmt}")
+    assert reply.status_code == 400
+    assert "allowed values of PB.Company.Contact" in reply.json()["error"]
+    assert "jane.roe" not in reply.json()["error"]
+
+
+def test_check_values_are_in_the_downloaded_dictionary(tmp_path):
+    ddl = ("CREATE TABLE PB.Company (CompanyID INT NOT NULL PRIMARY KEY, "
+           "Stage VARCHAR(10) NOT NULL CHECK (Stage IN ('seed', 'growth')));")
+    with make_client(tmp_path, "alice") as c:
+        c.post("/api/projects", data={"name": "Pb", "description": "d"},
+               files={"ddl": ("schema.sql", io.BytesIO(ddl.encode()), "text/plain")})
+        reply = c.get(f"{BASE}/docs/download?config=config.yaml&format=csv")
+    rows = list(csv.DictReader(io.StringIO(reply.content.decode("utf-8-sig"))))
+    assert next(r for r in rows if r["Column"] == "Stage")["Allowed values"] == "'seed', 'growth'"
+
+
+def test_the_pack_names_the_source_and_leaves_generation_out_unless_asked(client):
+    reply = client.get(f"{BASE}/docs/download?config=config.yaml&format=llm-json")
+    pack = json.loads(reply.content)
+    assert pack["schema_version"] == 2 and pack["source_id"] == "pb-project"
+    assert all("generator" not in c for t in pack["tables"] for c in t["columns"])
+    reply = client.get(f"{BASE}/docs/download?config=config.yaml&format=llm-json&generation=true")
+    assert all("generator" in c for t in json.loads(reply.content)["tables"] for c in t["columns"])
+
+
+def test_a_reviewed_mark_in_a_draft_does_not_count_until_adopted(client):
+    assert edit(client, [{"op": "set", "path": ["tables", "PB.Company", "reviewed"],
+                          "value": True}]).status_code == 200
+    reply = client.get(f"{BASE}/docs/download?config=config.yaml&format=llm-json")
+    pack = json.loads(reply.content)
+    assert all(t["status"] == "draft" for t in pack["tables"])
+
+
+def test_a_reviewed_mark_counts_once_the_draft_is_adopted(client, tmp_path):
+    assert edit(client, [{"op": "set", "path": ["tables", "PB.Company", "reviewed"],
+                          "value": True}]).status_code == 200
+    Workspace(tmp_path / "workspace").project("Pb").adopt_draft("alice", "config.yaml")
+    reply = client.get(f"{BASE}/docs/download?config=config.yaml&format=llm-json")
+    status = {t["name"]: t["status"] for t in json.loads(reply.content)["tables"]}
+    assert status["PB.Company"] == "reviewed" and status["PB.Deal"] == "draft"
+    turtle = client.get(f"{BASE}/docs/download?config=config.yaml&format=ttl").text
+    assert 'sdg:status "reviewed"' in turtle
+
+
+def test_example_queries_in_the_project_reach_the_pack_in_scope(client, tmp_path):
+    folder = Workspace(tmp_path / "workspace").project("Pb").path / "queries"
+    folder.mkdir()
+    (folder / "deals.sql").write_text(
+        "-- question: How many deals does each company have?\n"
+        "SELECT c.CompanyID, COUNT(*) FROM PB.Company c JOIN PB.Deal d "
+        "ON d.CompanyID = c.CompanyID GROUP BY c.CompanyID\n", encoding="utf-8")
+    (folder / "broken.sql").write_text("-- question: Q?\nSELECT * FROM PB.Nowhere\n",
+                                       encoding="utf-8")
+    pack = json.loads(client.get(f"{BASE}/docs/download?config=config.yaml&format=llm-json")
+                      .content)
+    assert [e["name"] for e in pack["examples"]] == ["deals"]
+    assert pack["examples"][0]["tables"] == ["PB.Company", "PB.Deal"]
+    scoped = json.loads(client.get(
+        f"{BASE}/docs/download?config=config.yaml&format=llm-json&schema=HR").content)
+    assert scoped["examples"] == []
+
+
+# --- review marks, source ID, the export for MCP, and the new screens -----------------------------
+
+def test_a_review_mark_waits_for_adoption_and_is_listed(client):
+    edit(client, [{"op": "set", "path": ["tables", "PB.Company", "reviewed"], "value": True}])
+    body = docs(client).json()
+    assert body["marked_reviewed"] == ["PB.Company"]
+    company = next(t for t in body["dictionary"]["tables"] if t["name"] == "PB.Company")
+    assert company["reviewed"] is False                  # only in alice's draft so far
+    assert body["source_id"] == "pb-project" and body["examples"] == 0
+
+
+def test_the_source_id_can_be_set_and_warns_after_an_export(client, tmp_path):
+    project = client.get(BASE).json()
+    assert project["source_id"] == "pb-project" and project["source_id_set"] is False
+    assert project["last_docs_export"] is None
+    reply = client.put(f"{BASE}/source-id", json={"source_id": "pitchbook-demo"})
+    assert reply.status_code == 200 and reply.json()["warning"] is None
+    assert reply.json()["source_id"] == "pitchbook-demo" and reply.json()["source_id_set"]
+    assert client.put(f"{BASE}/source-id", json={"source_id": "Bad ID"}).status_code == 400
+    zipped = client.get(f"{BASE}/docs/archive?config=config.yaml")
+    assert 'filename="pitchbook-demo.sdgdocs.zip"' in zipped.headers["content-disposition"]
+    last = client.get(BASE).json()["last_docs_export"]
+    assert last["source_id"] == "pitchbook-demo" and last["utc"]
+    log = (Workspace(tmp_path / "workspace").project("Pb").path / "docs-exports.log").read_text()
+    record = json.loads(log.splitlines()[-1])
+    assert set(record) == {"source_id", "config", "entries", "bytes", "manifest_sha256", "by",
+                           "utc"}
+    moved = client.put(f"{BASE}/source-id", json={"source_id": "pitchbook-two"}).json()
+    assert "pitchbook-demo" in moved["warning"] and "new source" in moved["warning"]
+
+
+def test_a_source_id_another_project_uses_is_refused(client):
+    client.post("/api/projects", data={"name": "Other", "description": "d"},
+                files={"ddl": ("schema.sql", io.BytesIO(DDL.encode()), "text/plain")})
+    client.put("/api/projects/Other/source-id", json={"source_id": "taken-id"})
+    reply = client.put(f"{BASE}/source-id", json={"source_id": "taken-id"})
+    assert reply.status_code == 400 and "already uses" in reply.json()["error"]
+
+
+def test_generation_comments_follow_the_option(client):
+    edit(client, [{"op": "set", "path": ["tables", "PB.Company", "columns", "VC Name"],
+                   "value": {"generator": "company_name"}}])
+    plain = client.get(f"{BASE}/docs/download?config=config.yaml&format=llm-md").text
+    told = client.get(f"{BASE}/docs/download?config=config.yaml&format=llm-md&generation=true").text
+    assert "generated as" not in plain and "generated as company_name" in told
+    zipped = zipfile.ZipFile(io.BytesIO(client.get(
+        f"{BASE}/docs/archive?config=config.yaml&generation=true").content))
+    assert "generated as company_name" in zipped.read("pack/schema-context.md").decode()
+
+
+def test_the_documentation_page_has_the_new_controls(tmp_path):
+    with make_client(tmp_path, "alice") as client:
+        docs_js = client.get("/static/docs.js").text
+        queries_js = client.get("/static/queries.js").text
+        project_js = client.get("/static/project.js").text
+    for needle in ("'Mark reviewed'", "'Download for MCP'", "/archive?", "generation",
+                   "marked reviewed, not yet adopted", "queriesPanel(ctx"):
+        assert needle in docs_js, needle
+    for needle in ("'Add an example query'", "'Check'", "'Save'", "docs-q-fictional",
+                   "confirm(`Delete", "base_sha256", "method: 'PUT'", "method: 'DELETE'"):
+        assert needle in queries_js, needle
+    assert "/source-id" in project_js and "Source ID" in project_js
+    for script in (docs_js, queries_js, project_js):
+        assert "innerHTML" not in script and "eval(" not in script
+
+
+def test_an_export_for_mcp_leaves_a_snapshot_that_the_hints_compare(client, tmp_path):
+    project = Workspace(tmp_path / "workspace").project("Pb")
+    assert client.get(f"{BASE}/docs/archive?config=config.yaml").status_code == 200
+    snap = json.loads((project.path / "docs-export-ids.json").read_text(encoding="utf-8"))
+    assert set(snap["tables"]) == {"pb.company", "pb.deal", "hr.person"}
+    assert "description" not in json.dumps(snap)                  # names, IDs and hashes only
+    hints = {h["id"] for h in client.get(f"{BASE}/hints?config=config.yaml").json()["hints"]}
+    assert "renamed-since-export" not in hints and "descriptions" in hints
+    ddl = project.ddl_path.read_text(encoding="utf-8")
+    project.ddl_path.write_text(ddl.replace("HR.Person (PersonID", "HR.Staff (PersonID"),
+                                encoding="utf-8")
+    found = {h["id"]: h for h in client.get(f"{BASE}/hints?config=config.yaml").json()["hints"]}
+    assert "HR.Staff looks like HR.Person renamed: set tables.HR.Staff.id to hr.person" in \
+        found["renamed-since-export"]["why"]
+
+
+def test_the_suggest_column_descriptions_button_uses_the_owner_allowed_task(tmp_path):
+    with make_client(tmp_path, "alice") as client:
+        docs_js = client.get("/static/docs.js").text
+        assist_js = client.get("/static/assist.js").text
+    assert "'Suggest column descriptions (AI)'" in docs_js and "suggestDescriptions(" in docs_js
+    assert "export async function suggestDescriptions" in assist_js
+    assert "assistantAllows('ontology_labels')" in assist_js

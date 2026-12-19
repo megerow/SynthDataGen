@@ -271,3 +271,36 @@ def test_adopting_records_who_adopted_whose_draft_and_keeps_a_backup(project):
     assert (entry["adopted_by"], entry["draft_of"], entry["base"]) == ("bob", "alice", "same")
     assert entry["backup"] == backup.name and entry["config"] == "config.yaml"
     assert not project.has_draft("alice", "config.yaml")
+
+
+# --- source identity (schema-context-accuracy) ------------------------------
+
+
+def test_a_project_has_a_default_source_id(project):
+    assert project.source_id == "patents" and project.source_id_is_set is False
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("Example-Legal", "example-legal"), ("Pb", "pb-project"), ("2024 Deals", "p-2024-deals"),
+    ("x" * 80, "x" * 62), ("Big Co. (US)", "big-co-us")])
+def test_default_source_ids_fit_the_format(name, expected):
+    from synthgen.docs.ids import SOURCE_ID, default_source_id
+    assert default_source_id(name) == expected and SOURCE_ID.match(expected)
+
+
+def test_set_source_id_is_checked_and_saved(ws, project):
+    updated = ws.set_source_id("Patents", "ip-filings")
+    assert updated.source_id == "ip-filings" and updated.source_id_is_set
+    assert yaml.safe_load((project.path / "project.yaml").read_text())["source_id"] == "ip-filings"
+    with pytest.raises(WorkspaceError, match="3 to 63 characters"):
+        ws.set_source_id("Patents", "Bad ID")
+
+
+def test_two_projects_cannot_share_a_source_id(ws, project):
+    ws.create_project("Other", PATENTS_DDL)
+    ws.set_source_id("Other", "shared-id")
+    with pytest.raises(WorkspaceError, match="already uses the source ID"):
+        ws.set_source_id("Patents", "shared-id")
+    ws.create_project("Third", PATENTS_DDL)              # default source ID "third"
+    with pytest.raises(WorkspaceError, match="'Third' already uses"):
+        ws.set_source_id("Patents", "third")

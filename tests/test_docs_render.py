@@ -2,6 +2,7 @@
 
 import base64
 import csv
+import html
 import io
 import re
 
@@ -159,3 +160,46 @@ def test_the_print_stylesheet_file_matches_the_one_in_the_saved_page():
 
     css = Path(synthgen.__file__).parent / "ui" / "static" / "docs-print.css"
     assert css.read_text(encoding="utf-8").strip() == CSS
+
+
+# --- schema-context-accuracy: DDL facts in every format ------------------------------------------
+
+FACTS_DDL = """
+CREATE TABLE PB.Account (
+    AccountID INT NOT NULL PRIMARY KEY, Code VARCHAR(12) NOT NULL UNIQUE,
+    Status VARCHAR(20) NOT NULL CHECK (Status IN ('active', 'on hold', '=1+1')),
+    OpenedOn DATE NOT NULL, ClosedOn DATE NULL,
+    CONSTRAINT ck_dates CHECK (ClosedOn IS NULL OR ClosedOn >= OpenedOn));
+"""
+
+
+def facts():
+    return build_dictionary(parse_ddl(FACTS_DDL), {"volumes": {"PB.Account": 25}})
+
+
+def test_allowed_values_unique_rows_and_checks_reach_every_format():
+    d = facts()
+    for text in (to_markdown(d), to_html(d)):
+        text = html.unescape(text)
+        assert "'active', 'on hold'" in text
+        assert "About 25 rows (synthetic volume)" in text
+        assert "ClosedOn >= OpenedOn" in text
+        assert "unique" in text
+    rows = list(csv.DictReader(io.StringIO(to_csv(d))))
+    status = next(r for r in rows if r["Column"] == "Status")
+    assert status["Allowed values"].startswith("'active'")
+    assert next(r for r in rows if r["Column"] == "Code")["Unique"] == "yes"
+    book = openpyxl.load_workbook(io.BytesIO(to_xlsx(d)))
+    tables = list(book["Tables"].iter_rows(values_only=True))
+    assert tables[0][-2:] == ("Approx rows", "Checks")
+    assert tables[1][-2] == "25" and "OpenedOn" in tables[1][-1]
+
+
+def test_hostile_check_values_are_escaped():
+    ddl = ("CREATE TABLE PB.X (ID INT NOT NULL PRIMARY KEY, "
+           "S VARCHAR(40) NULL CHECK (S IN ('<script>', '=cmd|x')));")
+    d = build_dictionary(parse_ddl(ddl), {})
+    assert "<script>" not in to_html(d) and "<script>" not in to_markdown(d)
+    rows = list(csv.DictReader(io.StringIO(to_csv(d))))
+    cell = next(r for r in rows if r["Column"] == "S")["Allowed values"]
+    assert cell.startswith("'<script>'")          # starts with a quote, so it is not a formula

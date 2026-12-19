@@ -6,6 +6,9 @@ Nothing here can change the DDL, the safety settings, or another user's files.
 
 from __future__ import annotations
 
+import datetime as dt
+import hashlib
+import json
 import os
 import tempfile
 from dataclasses import asdict
@@ -15,6 +18,7 @@ from typing import Any
 from synthgen import exclusion
 from synthgen.config.generators import COMMON_PARAMS, GENERATORS
 from synthgen.config.schema_build import build_config_schema
+from synthgen.docs import examples as docs_examples
 from synthgen.docs.ontology import OntologyError
 from synthgen.erd import ErdError, make_erd
 from synthgen.fsutil import read_script
@@ -27,7 +31,7 @@ from synthgen.schema.additions import (
     combined_ddl,
     restrict,
 )
-from synthgen.schema.declared import apply_declared_fks
+from synthgen.schema.declared import apply_declared_fks, declared_shape_ok
 from synthgen.schema.model import Schema
 from synthgen.schema.report import build_report
 from synthgen.ui import docs as docs_files
@@ -37,6 +41,7 @@ from synthgen.ui.security import REQUEST_DISPLAY_NAME, REQUEST_GROUPS, REQUEST_U
 from synthgen.workspace import Project, Workspace, WorkspaceError, current_user
 
 MAX_UPLOAD = 5 * 1024 * 1024
+DOCS_EXPORT_LOG = "docs-exports.log"     # each zip downloaded: source ID, sizes, hash, who, when
 PROVIDERS = ["azure_openai", "anthropic", "ollama"]
 
 
@@ -46,16 +51,7 @@ class UiError(Exception):
         self.status = status
 
 
-def _declared_shape_ok(entry: Any) -> bool:
-    """Whether a declared-key entry has the shape the loader expects (bad ones are shown by the
-    config check, not here)."""
-    return (isinstance(entry, dict) and isinstance(entry.get("table"), str)
-            and isinstance(entry.get("columns"), list)
-            and isinstance(entry.get("references"), dict)
-            and isinstance(entry["references"].get("table"), str)
-            and isinstance(entry["references"].get("columns"), list)
-            and len(entry["columns"]) == len(entry["references"]["columns"])
-            and all(isinstance(c, str) for c in entry["columns"] + entry["references"]["columns"]))
+_declared_shape_ok = declared_shape_ok           # kept for older imports
 
 
 class Service:
@@ -122,7 +118,37 @@ class Service:
             configs.append({"name": name, "has_draft": project.has_draft(self.user, name),
                             "presets": presets})
         return {"name": project.name, "description": project.manifest.get("description", ""),
-                "configs": configs}
+                "configs": configs, "source_id": project.source_id,
+                "source_id_set": project.source_id_is_set,
+                "last_docs_export": self._last_docs_export(project)}
+
+    @staticmethod
+    def _last_docs_export(project: Project) -> dict[str, Any] | None:
+        """The last documentation zip downloaded from the web app: its source ID and when."""
+        try:
+            lines = (project.path / DOCS_EXPORT_LOG).read_text(encoding="utf-8").splitlines()
+            record = json.loads(lines[-1]) if lines else None
+        except (OSError, ValueError):
+            return None
+        if not isinstance(record, dict):
+            return None
+        return {"source_id": record.get("source_id"), "utc": record.get("utc")}
+
+    def set_source_id(self, name: str, source_id: str) -> dict[str, Any]:
+        """Set the ID documentation exports name as their source. The reply warns when an export
+        was already downloaded under another ID: tools that loaded it see a new source."""
+        try:
+            project = self.workspace.set_source_id(name, source_id)
+        except WorkspaceError as exc:
+            raise UiError(str(exc), 404 if "no project" in str(exc).lower() else 400) from None
+        out = self.describe(project)
+        last = out["last_docs_export"]
+        out["warning"] = (
+            f"A documentation export was already downloaded with the source ID "
+            f"{last['source_id']!r}. A tool that loaded it will see this as a new source; load the "
+            "new export there and remove the old one." if last and last["source_id"]
+            and last["source_id"] != project.source_id else None)
+        return out
 
     def create_project(self, name: str, description: str, ddl_bytes: bytes) -> dict[str, Any]:
         if not ddl_bytes:
@@ -352,6 +378,25 @@ class Service:
                 pass
         return schema, data if isinstance(data, dict) else {}
 
+    def _docs_context(self, name: str, config: str | None) -> dict[str, Any]:
+        """What the docs builders need besides the schema and draft: the adopted settings (when
+        this user documents a draft, so a reviewed mark counts only once adopted) and the
+        project's source ID."""
+        project = self.workspace.project(name)
+        adopted: dict[str, Any] | None = None
+        if config and project.has_draft(self.user, config):
+            try:
+                shared = to_plain(project.config_path(config).read_text(encoding="utf-8"))
+            except (EditError, OSError):
+                shared = {}
+            adopted = shared if isinstance(shared, dict) else {}
+        return {"adopted": adopted, "source_id": project.source_id}
+
+    def _docs_examples(self, name: str, schema: Schema, chosen: list[str]) -> list[Any]:
+        """The project's checked example queries whose tables are all in scope."""
+        found = docs_examples.load(self.workspace.project(name).path, schema, load_safety())
+        return docs_examples.in_scope(found.examples, chosen)
+
     def docs(self, name: str, config: str, *, schema_name: str | None = None,
              around: str | None = None, depth: int = 1) -> dict[str, Any]:
         """The dictionary, ontology preview and sizes for the Documentation tab (this user's draft
@@ -359,13 +404,16 @@ class Service:
         schema, data = self._docs_inputs(name, config)
         try:
             chosen = docs_files.scope(schema, schema_name=schema_name, around=around, depth=depth)
-            return docs_files.overview(schema, data, name, chosen)
+            return docs_files.overview(schema, data, name, chosen,
+                                       examples=self._docs_examples(name, schema, chosen),
+                                       **self._docs_context(name, config))
         except (docs_files.DocsError, OntologyError) as exc:
             raise UiError(str(exc)) from None
 
     def docs_file(self, name: str, config: str, fmt: str, *, schema_name: str | None = None,
                   around: str | None = None, depth: int = 1, svg: str | None = None,
-                  css_href: str | None = None) -> tuple[bytes, str, str]:
+                  css_href: str | None = None,
+                  include_generation: bool = False) -> tuple[bytes, str, str]:
         """Make one downloadable file: (content, media type, file name).
 
         Args:
@@ -377,6 +425,7 @@ class Service:
             depth: How many links away the neighbours may be.
             svg: The drawn diagram to embed (``html`` only).
             css_href: This server's print stylesheet, to link instead of carrying style.
+            include_generation: Say in the LLM pack how each column is generated.
 
         Raises:
             UiError: If the scope, format or text is not acceptable.
@@ -385,9 +434,48 @@ class Service:
         try:
             chosen = docs_files.scope(schema, schema_name=schema_name, around=around, depth=depth)
             return docs_files.make_file(fmt, schema, data, name, chosen, load_safety(), svg=svg,
-                                        css_href=css_href)
+                                        css_href=css_href, include_generation=include_generation,
+                                        examples=self._docs_examples(name, schema, chosen),
+                                        **self._docs_context(name, config))
         except docs_files.DocsError as exc:
             raise UiError(str(exc)) from None
+
+    def docs_archive(self, name: str, config: str, *, schema_name: str | None = None,
+                     around: str | None = None, depth: int = 1,
+                     include_generation: bool = False) -> tuple[bytes, str, str]:
+        """The whole documentation export as one ``<source_id>.sdgdocs.zip``, for other tools:
+        (content, media type, file name). It is made from this user's draft when there is one,
+        exactly as `synthgen docs --zip` makes it from that file, so the bytes are the same.
+
+        Raises:
+            UiError: If an example query is not valid, or the scope or any file is refused.
+        """
+        from synthgen.docs import archive, snapshot
+        from synthgen.docs import export as docs_export
+
+        project = self._project_config(name, config)
+        path = project.draft_path(self.user, config) if project.has_draft(self.user, config) \
+            else project.config_path(config)
+        try:
+            inputs, made = docs_export.export_config(
+                path, load_safety(), schema_name=schema_name, around=around, depth=depth,
+                include_generation=include_generation)
+            if inputs.problems:
+                names = ", ".join(sorted(p.name for p in inputs.problems))
+                raise UiError(f"fix or delete the example queries that are not valid ({names}) "
+                              "before downloading for MCP")
+            data = archive.build_archive(made)
+        except docs_export.DocsError as exc:
+            raise UiError(str(exc)) from None
+        record = {"source_id": inputs.source_id, "config": config, "entries": len(made.files),
+                  "bytes": len(data), "manifest_sha256": hashlib.sha256(
+                      made.files["manifest.json"]).hexdigest(),
+                  "by": self.user, "utc": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
+        with (project.path / DOCS_EXPORT_LOG).open("a", encoding="utf-8", newline="\n") as log:
+            log.write(json.dumps(record) + "\n")
+        snapshot.write_snapshot(project.path, snapshot.make_snapshot(inputs.schema, inputs.data,
+                                                                     inputs.source_id))
+        return data, archive.MEDIA, archive.archive_name(inputs.source_id)
 
     def add_link(self, name: str, config: str, entry: Any) -> dict[str, Any]:
         """Declare a parent/child link and set its child columns to ``foreign_key`` with no nulls,

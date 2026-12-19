@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from synthgen import __version__
 from synthgen.audit import ENV_IMAGE_VERSION
@@ -17,6 +17,7 @@ from synthgen.safety import load_safety
 from synthgen.ui.assist import register_assist_routes
 from synthgen.ui.bundle import register_bundle_routes
 from synthgen.ui.databases import register_database_routes
+from synthgen.ui.examples import register_example_routes
 from synthgen.ui.lists import register_list_routes
 from synthgen.ui.pools import register_pool_routes
 from synthgen.ui.preview import register_preview_routes
@@ -54,6 +55,10 @@ class TextBody(BaseModel):
 
 class DescriptionBody(BaseModel):
     description: str
+
+
+class SourceIdBody(BaseModel):
+    source_id: str = Field(..., max_length=80)
 
 
 class DeleteBody(BaseModel):
@@ -146,6 +151,11 @@ def create_app(workspace_root: Path | None = None, *, port: int = 8765,
     def set_description(name: str, body: DescriptionBody) -> dict[str, Any]:
         return service.set_description(name, body.description)
 
+    @app.put("/api/projects/{name}/source-id")
+    def set_source_id(name: str, body: SourceIdBody) -> dict[str, Any]:
+        """The ID documentation exports name as their source (see Service.set_source_id)."""
+        return service.set_source_id(name, body.source_id)
+
     @app.get("/api/projects/{name}/footprint")
     def footprint(name: str) -> dict[str, Any]:
         return service.footprint(name)
@@ -195,10 +205,22 @@ def create_app(workspace_root: Path | None = None, *, port: int = 8765,
 
     @app.get("/api/projects/{name}/docs/download")
     def docs_download(name: str, config: str, format: str, schema: str | None = None,
-                      around: str | None = None, depth: int = 1) -> Response:
-        """One file: md, csv, xlsx, html, ttl, llm-md or llm-json."""
+                      around: str | None = None, depth: int = 1,
+                      generation: bool = False) -> Response:
+        """One file: md, csv, xlsx, html, ttl, llm-md or llm-json. ``generation`` adds to the LLM
+        pack how each column is generated."""
         return _file_response(service.docs_file(name, config, format, schema_name=schema,
-                                                around=around, depth=depth))
+                                                around=around, depth=depth,
+                                                include_generation=generation))
+
+    @app.get("/api/projects/{name}/docs/archive")
+    def docs_archive(name: str, config: str, schema: str | None = None, around: str | None = None,
+                     depth: int = 1, generation: bool = False) -> Response:
+        """The whole documentation export as one ``<source_id>.sdgdocs.zip`` (for an MCP server),
+        the same bytes as `synthgen docs --zip`."""
+        return _file_response(service.docs_archive(name, config, schema_name=schema,
+                                                   around=around, depth=depth,
+                                                   include_generation=generation))
 
     @app.post("/api/projects/{name}/docs/html")
     def docs_html(name: str, body: DocsHtmlBody) -> Response:
@@ -264,6 +286,7 @@ def create_app(workspace_root: Path | None = None, *, port: int = 8765,
     app.state.review = register_review_routes(app, service)
     app.state.samples = register_sample_routes(app, service)
     app.state.lists = register_list_routes(app, service)
+    app.state.examples = register_example_routes(app, service)
     register_bundle_routes(app, service)
     register_database_routes(app, service)
     app.state.assist = register_assist_routes(app, service, app.state.pools, runs)

@@ -355,3 +355,35 @@ def test_documentation_text_is_capped_and_typed(tmp_path):
     cfg = write(tmp_path, BASE + "tables:\n  people:\n    column_docs:\n      age: {note: hi}\n")
     _, errs = errors(cfg)
     assert errs, "unknown keys under column_docs must be rejected"
+
+
+def test_pinned_ids_load_and_are_checked(tmp_path):
+    cfg = write(tmp_path, BASE + textwrap.dedent("""\
+        tables:
+          people:
+            id: person
+            column_docs:
+              age: {id: age_years}
+        """))
+    config, errs = errors(cfg)
+    assert errs == []
+    assert config.table_docs["people"]["id"] == "person"
+    assert config.table_docs["people"]["columns"]["age"] == {"id": "age_years"}
+
+
+def test_pinned_ids_must_fit_the_format_and_be_unique(tmp_path):
+    cfg = write(tmp_path, BASE + "tables:\n  people:\n    id: Not An ID\n")
+    _, errs = errors(cfg)
+    assert errs, "an id that does not fit the format must be rejected"
+    cfg = write(tmp_path, BASE + "tables:\n  people: {id: same}\n  pets: {id: same}\n")
+    _, errs = errors(cfg)
+    assert "pin the same id 'same'" in messages(errs)
+    cfg = write(tmp_path, BASE + textwrap.dedent("""\
+        tables:
+          people:
+            column_docs:
+              age: {id: dup}
+              name: {id: dup}
+        """))
+    _, errs = errors(cfg)
+    assert "pin the same id 'dup'" in messages(errs)

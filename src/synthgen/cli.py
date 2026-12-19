@@ -42,6 +42,26 @@ def build_parser() -> argparse.ArgumentParser:
     vc.add_argument("config", type=Path, help="path to the YAML config")
     vc.add_argument("--strict", action="store_true", help="treat warnings as errors")
 
+    dc = sub.add_parser(
+        "docs", help="write the documentation export (LLM pack, dictionary, data model, "
+                     "ontology, example queries) with its manifest; no AI, no database")
+    dc.add_argument("config", type=Path, help="path to the YAML config (a shared one or a draft)")
+    dc.add_argument("--out", type=Path, help="write the files into this folder")
+    dc.add_argument("--zip", type=Path, metavar="FILE", dest="zip_file",
+                    help="write the same files as one .sdgdocs.zip (for an MCP server)")
+    dc.add_argument("--format", default="all",
+                    help="comma-separated: llm-json, llm-md, csv, xlsx, md, html, ttl "
+                         "(default: all)")
+    dc.add_argument("--schema", dest="schema_name", help="only this schema's tables")
+    dc.add_argument("--around", help="only this table and its neighbours")
+    dc.add_argument("--depth", type=int, default=1, help="how many links away (with --around)")
+    dc.add_argument("--include-generation", action="store_true",
+                    help="say in the LLM pack how each column is generated")
+    dc.add_argument("--min-coverage", type=float, metavar="SHARE",
+                    help="fail when fewer than this share of columns (0-1) have a description")
+    dc.add_argument("--force", action="store_true",
+                    help="write into a non-empty folder, or over an existing zip")
+
     cs = sub.add_parser("config-schema", help="print or refresh the published config JSON Schema")
     cs.add_argument("--write", action="store_true",
                     help="write schema/config.schema.json in the repo instead of printing")
@@ -126,6 +146,9 @@ def build_parser() -> argparse.ArgumentParser:
     wip = wsub.add_parser("import-project", help="create a new project from an exported zip")
     wip.add_argument("file", type=Path)
     wip.add_argument("--name", help="name for the new project (default: the name in the file)")
+    wip.add_argument("--source-id", help="the ID documentation exports give their source "
+                                         "(default: the one in the file); needed when a copy is "
+                                         "imported beside its original")
     wa = wsub.add_parser("adopt", help="the owner's step: replace a config with a reviewed draft")
     wa.add_argument("name")
     wa.add_argument("config")
@@ -235,12 +258,95 @@ def cmd_validate_config(args: argparse.Namespace) -> int:
 def cmd_config_schema(args: argparse.Namespace) -> int:
     from synthgen.config.schema_build import render, write_published_schema
     from synthgen.docs.llm_context import write_published_schema as write_llm_schema
+    from synthgen.docs.manifest import write_published_schema as write_manifest_schema
 
     if args.write:
         print(f"wrote {write_published_schema()}")
         print(f"wrote {write_llm_schema()}")
+        print(f"wrote {write_manifest_schema()}")
     else:
         sys.stdout.write(render())
+    return 0
+
+
+def _docs_export(args: argparse.Namespace):
+    """Check and make a documentation export. Returns (export, None) or (None, exit code); every
+    problem is printed first, and nothing is written."""
+    import hashlib
+
+    from synthgen.docs import export as docs_export
+    from synthgen.safety import load_safety
+
+    settings = load_safety()
+    formats = list(docs_export.LAYOUT) if args.format == "all" else \
+        [f.strip() for f in args.format.split(",") if f.strip()]
+    unknown = [f for f in formats if f not in docs_export.LAYOUT]
+    if unknown or not formats:
+        print(f"error: unknown format(s) {', '.join(unknown) or '(none)'}; use "
+              f"{', '.join(docs_export.LAYOUT)} or all", file=sys.stderr)
+        return None, 2
+    try:
+        inputs, made = docs_export.export_config(
+            args.config, settings, formats=formats, schema_name=args.schema_name,
+            around=args.around, depth=args.depth, include_generation=args.include_generation)
+    except docs_export.DocsError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return None, 1
+    failed = False
+    for problem in inputs.problems:
+        print(f"error: example query {problem.name}: {problem.message}", file=sys.stderr)
+        failed = True
+    cov = made.coverage
+    share = cov["columns_described"] / cov["columns"] if cov["columns"] else 1.0
+    print(f"descriptions: {cov['tables_described']} of {cov['tables']} tables, "
+          f"{cov['columns_described']} of {cov['columns']} columns ({share:.0%})")
+    if args.min_coverage is not None and share < args.min_coverage:
+        print(f"error: {share:.0%} of columns have a description, below --min-coverage "
+              f"{args.min_coverage:.0%}", file=sys.stderr)
+        failed = True
+    if failed:
+        print("nothing was written", file=sys.stderr)
+        return None, 1
+    manifest_sha = hashlib.sha256(made.files["manifest.json"]).hexdigest()
+    return (made, manifest_sha), 0
+
+
+def cmd_docs(args: argparse.Namespace) -> int:
+    from synthgen.docs import archive
+
+    if not args.out and not args.zip_file:
+        print("error: give --out DIR, --zip FILE, or both", file=sys.stderr)
+        return 2
+    if args.zip_file and not args.zip_file.name.endswith(archive.SUFFIX):
+        print(f"error: the zip's name must end in {archive.SUFFIX}", file=sys.stderr)
+        return 2
+    out = args.out
+    if out and out.exists() and any(out.iterdir()) and not args.force:
+        print(f"error: {out} is not empty (use --force)", file=sys.stderr)
+        return 1
+    if args.zip_file and args.zip_file.exists() and not args.force:
+        print(f"error: {args.zip_file} already exists (use --force)", file=sys.stderr)
+        return 1
+    result, code = _docs_export(args)
+    if result is None:
+        return code
+    made, manifest_sha = result
+    if args.zip_file:
+        try:
+            data = archive.build_archive(made)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        args.zip_file.parent.mkdir(parents=True, exist_ok=True)
+        args.zip_file.write_bytes(data)
+        print(f"wrote {args.zip_file} ({len(data)} bytes, {len(made.files)} entries)")
+    for path, data in sorted(made.files.items()) if out else ():
+        target = out / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        print(f"wrote {target} ({len(data)} bytes)")
+    print(f"{made.examples} example quer{'y' if made.examples == 1 else 'ies'}; "
+          f"manifest sha256 {manifest_sha}")
     return 0
 
 
@@ -560,7 +666,8 @@ def cmd_workspace(args: argparse.Namespace) -> int:
             except OSError as exc:
                 print(f"error: cannot read {args.file}: {exc.strerror}", file=sys.stderr)
                 return 1
-            result = import_project(workspace, data, args.name, by=current_user())
+            result = import_project(workspace, data, args.name, by=current_user(),
+                                    source_id=args.source_id)
             print(f"created project {result.name!r} in {result.path} ({result.tables} tables, "
                   f"{result.samples} sample file(s))")
             for warning in result.warnings:
@@ -886,7 +993,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "introspect": cmd_introspect, "drift": cmd_drift,
                 "check-schema": cmd_check_schema, "init": cmd_init,
                 "summarize": cmd_summarize, "workspace": cmd_workspace,
-                "validate": cmd_validate, "pool": cmd_pool, "ui": cmd_ui}
+                "validate": cmd_validate, "pool": cmd_pool, "ui": cmd_ui, "docs": cmd_docs}
     return handlers[args.command](args)
 
 

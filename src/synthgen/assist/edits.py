@@ -27,6 +27,25 @@ class EditRefused(ValueError):
     """The proposal touches something the assistant may not propose changing."""
 
 
+def _leaves(path: list[Any], value: Any) -> list[list[Any]]:
+    """Every place a set of ``value`` at ``path`` writes: the path itself and each key under it."""
+    out = [list(path)]
+    if isinstance(value, dict):
+        for k, v in value.items():
+            out += _leaves([*path, k], v)
+    return out
+
+
+def _marks_or_pins(path: list[Any]) -> bool:
+    """Whether ``path`` is a table's ``reviewed`` mark or a pinned ``id`` of a table or column.
+    Only a person says a table was reviewed, and pinned IDs keep what other tools know: the
+    assistant never proposes either. (A column may be named ``id`` or ``reviewed``: only these
+    places count.)"""
+    if len(path) == 3 and path[0] == "tables":
+        return path[2] in ("reviewed", "id")
+    return len(path) == 5 and path[0] == "tables" and path[2] == "column_docs" and path[4] == "id"
+
+
 def clean_ops(raw: Any) -> list[dict[str, Any]]:
     """The proposal's operations, checked. Raises ``EditRefused`` with a reason to show."""
     if not isinstance(raw, list) or not raw:
@@ -47,6 +66,9 @@ def clean_ops(raw: Any) -> list[dict[str, Any]]:
         if not (path[0] in ALLOWED_TOP or list(path[:2]) == list(ALLOWED_PAIR)):
             raise EditRefused(f"{path[0]!r} is not a part of the settings the assistant may "
                               "propose changing.")
+        if any(_marks_or_pins(p) for p in _leaves(path, op.get("value"))):
+            raise EditRefused("A review mark or a pinned ID is set by a person, not proposed "
+                              "by the assistant.")
         entry: dict[str, Any] = {"op": op["op"], "path": path}
         if op["op"] == "set":
             if "value" not in op:

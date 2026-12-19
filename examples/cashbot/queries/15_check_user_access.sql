@@ -1,3 +1,5 @@
+-- question: Does this user have access to this module?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_CheckUserAccess
 -- params: user_email, module_name
 -- columns: HasAccess

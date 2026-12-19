@@ -141,3 +141,23 @@ def test_an_imported_pool_is_listed_as_needing_approval_here(client, tmp_path):
     assert post_import(client, data, "Copy").json()["pools_needing_approval"] == ["bodies"]
     copied = {p["name"]: p for p in client.get("/api/projects/Copy/pools").json()["pools"]}
     assert copied["bodies"]["approved"] is False and copied["bodies"]["imported"] is True
+
+
+def test_a_taken_source_id_is_a_conflict_and_a_new_one_can_be_given(client, tmp_path):
+    from synthgen.workspace import Workspace
+
+    Workspace(tmp_path / "workspace").set_source_id("Patents", "ip-filings")
+    data = client.get("/api/projects/Patents/export").content
+    resp = post_import(client, data, "Patents-copy")
+    assert resp.status_code == 409 and resp.json()["source_id_taken"] is True
+    assert resp.json()["name_taken"] is False
+    resp = client.post("/api/projects/import",
+                       data={"name": "Patents-copy", "source_id": "ip-filings-copy"},
+                       files={"file": ("p.zip", io.BytesIO(data), "application/zip")})
+    assert resp.status_code == 200 and resp.json()["source_id"] == "ip-filings-copy"
+
+
+def test_the_import_form_has_a_source_id_field():
+    js = (Path(__file__).parent.parent / "src" / "synthgen" / "ui" / "static" / "projects.js"
+          ).read_text(encoding="utf-8")
+    assert "data.append('source_id'" in js and "info.source_id_taken" in js

@@ -243,24 +243,54 @@ and fails if the relationship lines are not painted or a download is wrong), and
 
 ![Documentation tab](images/24-documentation.png)
 
-Documents made from names, keys, generator names and the descriptions you write. No data is used. Descriptions are
-saved to your own draft and follow the usual review steps. Use **fictional wording only**: text that looks like a real
-identifier or matches the blocked-terms list is refused.
+Documents made from names, types, keys, the values the DDL allows, and the descriptions you write. No data is used.
+Descriptions are saved to your own draft and follow the usual review steps. Use **fictional wording only**: text that
+looks like a real identifier or matches the blocked-terms list is refused.
+
+The top of the tab shows how much is documented: tables and columns described (with the share of columns), tables
+reviewed, and the example queries in view. Describe the keys, links and coded columns first. An LLM writing SQL
+guesses least when those are described, and the Suggestions panel names the ones still blank.
 
 - **Data dictionary.** Open an entry to label and describe it in wide boxes. Each column shows its type, links and
   generator (never the listed values) and a one-line preview. Click a column, or **Edit**, for a dialog with **Label**
-  and **Description** fields; **Previous** and **Next** move along. *CSV* and *Excel* give one row per column, and the
-  Excel file opens already formatted with filters.
+  and **Description** fields; **Previous** and **Next** move along. *CSV* and *Excel* give one row per column, with the
+  values a DDL CHECK allows, and the Excel file opens already formatted with filters.
+- **Mark reviewed.** Each table has a **Mark reviewed** button: use it once a person has checked the table's label,
+  description and columns. The mark is saved to your draft and counts only once it is **adopted** into the shared
+  settings; until then the table shows *marked reviewed, not yet adopted*. Reviewed tables are shown as reviewed in the
+  LLM pack and the ontology, and everything else as a draft. If a reviewed table's structure changes after an export
+  for MCP, the Suggestions panel says so: check it again, then keep or clear the mark.
 - **Data model document.** Columns, links with their inferred cardinality, and the diagram, as *Markdown*, a *Web page*
   (one file with the drawn diagram) or a *PDF* (opens the print window: choose "Save as PDF").
-- **Draft ontology.** A Turtle (OWL) file made by fixed rules: classes, properties, a flag on a join-only entry and a
-  sub-kind hint. **Every inferred item is marked as a draft** for a person to review.
-- **Suggest names and definitions (AI).** Shown only when the owner has allowed the `ontology_labels` task. It asks the assistant for a
-  label and a short definition of up to five tables that lack one. The assistant sees names and the descriptions written
-  here, never data. Each suggestion is a before/after card you apply to your own draft, or dismiss.
-- **For an LLM.** *Prompt text* and *JSON* describe the schema for a model that writes SQL: definitions, join paths, a
-  glossary and the dialect. The tab shows the approximate token count. Descriptions are marked as data, not
-  instructions. Once pasted into another tool, the text is outside this tool's controls.
+- **Draft ontology.** A Turtle (OWL) file made by fixed rules: classes, properties, a flag on a join-only entry, a
+  sub-kind hint, and each CHECK's allowed values as a SKOS concept scheme. **Every inferred item is marked as a draft**
+  for a person to review.
+- **Suggest names and definitions (AI)** and **Suggest column descriptions (AI).** Shown only when the owner has allowed
+  the `ontology_labels` task. The first asks for a label and a short definition of up to five tables that lack one. The
+  second, on each table, asks for short descriptions of up to ten of its columns that have none. The assistant sees table
+  and column names and the descriptions written here. It never sees data, allowed values or example queries. Each
+  suggestion is a before/after card you apply to your own draft, or dismiss. The assistant never marks a table reviewed
+  and never pins an ID.
+- **For an LLM.** *Prompt text* and *JSON* describe the schema for a model that writes SQL: table definitions with keys,
+  links, allowed values and descriptions, rough row counts, join paths, a glossary, the example queries and the
+  dialect. The tab shows the approximate token count. Descriptions are marked as data, not instructions. Tick *also say
+  how each column is generated* only when the model will query this synthetic data. Once pasted into another tool,
+  the text is outside this tool's controls.
+- **Example queries.** Question-and-SQL pairs that show a model how this schema is queried, kept in the project's
+  `queries/` folder and shared with everyone who opens the project. **Add an example query** opens a dialog: a name, the
+  question, the dialect (T-SQL or SQLite), one read-only query, and an optional note. **Check** tests it without saving.
+  **Save** needs the box confirming the pair is fictional. A pair is saved only if it is one `SELECT` (or `WITH`) query
+  that parses and names only tables in the schema. **Edit** changes a pair. If someone else changed it after you opened
+  it, nothing is saved and you are asked to open it again. **Delete** asks first and keeps the old file in
+  `queries/.removed`. A pair goes in the pack and the export only when every table it reads is in view. Pair text is never
+  sent to the AI assistant, and `queries-audit.log` records names and sizes only.
+- **Download for MCP.** One `<source ID>.sdgdocs.zip` with every document above, the example queries in view, the JSON
+  Schemas and a `manifest.json` listing each file with its hash. It is for an MCP server or another tool, and it is the
+  same file as `synthgen docs --zip`. The file is refused if an example query is not valid or anything matches the leak
+  check. The **source ID** (project Overview, *Source ID for documentation exports*) is the name tools keep the export
+  under. Set it before the first export: a tool sees a new ID as a new source, and the app warns if you change it after
+  one. What the file holds, and how a tool should check it, is in
+  [the export contract](../export-contract.md). A `.sdgdocs.zip` is not a project file and cannot be imported as one.
 
 Maintainers: run `python scripts/check_docs_render.py` (headless Edge or Chrome) after changing the security headers or
 the print page.
@@ -411,13 +441,16 @@ may build pools. Use it to check an installation is set up the way you expect.
 ![Export panel](images/18-export.png)
 
 **Export this project** (Overview tab) downloads one `.zip` holding the project's *definition*: the schema, the shared
-config and its pack files, its lists, the project's own sample files, and its **approved** text pools with their seed files. It
-never holds drafts, run output, backups, the adoption log, or denylist files. Exporting twice gives identical files.
+config and its pack files, its lists, its example queries, the project's own sample files, and its **approved** text
+pools with their seed files. It never holds drafts, run output, backups, the adoption log, or denylist files. Exporting
+twice gives identical files.
 
 **Import a project file** (Projects page) always creates a **new** project; it never overwrites one. The whole file is
 checked first (names and sizes inside the zip, every checksum, the schema, every setting, sample files, and the leak
 check on all text), and if anything is wrong nothing is created. Imported **pools arrive unapproved** and must be
-approved again where they land. Command line: [`workspace export-project` / `import-project`](#workspace).
+approved again where they land. The project keeps the **source ID** from the file unless you give another in the form;
+an ID another project here already uses is refused, and you are asked for a new one. Command line:
+[`workspace export-project` / `import-project`](#workspace).
 
 ### Help
 
@@ -1512,6 +1545,7 @@ usage error (missing or conflicting arguments).
 | [`introspect`](#introspect) | Read a database's structure (never its data) into a DDL file. |
 | [`drift`](#drift) | Compare a config's DDL with a live database. |
 | [`pool`](#pool) | Build, review and approve AI text pools. |
+| [`docs`](#docs) | Write the documentation export (folder or `.sdgdocs.zip` for MCP). |
 | [`config-schema`](#config-schema) | Print or refresh the published config schema. |
 
 ### `ui`
@@ -1536,7 +1570,7 @@ synthgen workspace [--workspace DIR] <command>
 | `list` | List projects and their configs. |
 | `export NAME --out FILE [--user USER]` | Export a person's **drafts** as a review bundle (zip with a patch and validation results). |
 | `export-project NAME --out FILE.zip` | Export the project's **definition** (schema, config, packs, own samples, approved pools). |
-| `import-project FILE.zip [--name NAME]` | Create a **new** project from an exported zip; refuses a taken name, and checks everything first. |
+| `import-project FILE.zip [--name NAME] [--source-id ID]` | Create a **new** project from an exported zip; refuses a taken name or source ID, and checks everything first. |
 | `adopt NAME CONFIG --user USER` | The owner's step: replace a config with a reviewed draft (the old one is kept as a backup). |
 
 ```powershell
@@ -1688,6 +1722,25 @@ the pool's, or in `--project-dir`. Other versions of the same pool keep their ap
 use **Delete** on the pool's row. The web app checks the project's shared configs and your own drafts, not other
 people's drafts, which will fail validation until repointed.
 
+### `docs`
+
+```text
+synthgen docs CONFIG (--out DIR | --zip FILE.sdgdocs.zip) [--format all|llm-json,llm-md,csv,xlsx,md,html,ttl]
+              [--schema S | --around TABLE [--depth N]] [--include-generation] [--min-coverage SHARE] [--force]
+```
+
+Writes the documentation export for a config (a shared one or a person's draft, whose reviewed marks count only once
+adopted). It uses no AI and no database, and the same inputs always give the same bytes, so it can run in CI. `--out`
+writes the files into a folder, `--zip` writes them as one `.sdgdocs.zip` for an MCP server, and both can be given. It
+prints the description coverage and the manifest's SHA-256. It exits **1**, writing nothing, when an example query is not
+valid, when anything matches the leak check, or when fewer than `--min-coverage` (0 to 1) of the columns have a
+description. A non-empty folder or an existing zip needs `--force`. See [the export contract](../export-contract.md).
+
+```powershell
+synthgen docs examples/legal_schema/config.yaml --zip example-legal.sdgdocs.zip
+synthgen docs examples/legal_schema/config.yaml --out docs-out --format llm-json,ttl --min-coverage 0.8
+```
+
 ### `config-schema`
 
 ```text
@@ -1695,7 +1748,7 @@ synthgen config-schema [--write]
 ```
 
 Prints the JSON Schema for configs, or with `--write` refreshes `schema/config.schema.json` in the repository (used by
-editors for completion and validation).
+editors for completion and validation), together with `schema/llm-context.schema.json` and `schema/docs-manifest.schema.json`.
 
 ---
 

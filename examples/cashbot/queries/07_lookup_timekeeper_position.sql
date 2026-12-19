@@ -1,3 +1,5 @@
+-- question: Which timekeeper positions match this text?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_LookupTimekeeperPosition
 -- params: text, user_email
 -- columns: TkprPosition, TkprPositionVal

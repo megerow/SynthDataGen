@@ -1,3 +1,5 @@
+-- question: Suggest up to five clients matching what I am typing, with their status.
+-- dialect: sqlite
 -- proc: _sp_ChatBot_PromptLookupClient
 -- params: text
 -- columns: ClientCode, ClientName, ClientStatus

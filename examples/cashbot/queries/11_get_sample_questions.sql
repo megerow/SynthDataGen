@@ -1,3 +1,5 @@
+-- question: What sample questions should the chatbot offer this user, for the client or matter in context?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_GetSampleQuestions
 -- params: user_email, client_code, matter_code
 -- columns: ID, QuestionVal, DescriptionVal, SortOrder, TypeVal, KeywordsVal

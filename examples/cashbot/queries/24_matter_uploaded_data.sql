@@ -1,3 +1,5 @@
+-- question: What are the details of these matters?
+-- dialect: sqlite
 -- proc: _sp_ChatBot_GetMatterUploadedData
 -- params: matter_json
 -- columns: MatterCode, MatterName, ClientCode, Status, OpenedOn, ClosedOn, ResponsibleAttorney, BillingAttorney, OriginatingAttorney, Office, Department

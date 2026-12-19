@@ -1,9 +1,10 @@
 // Documentation: a data dictionary, a data model document, a draft ontology and a pack for an LLM,
 // all made from the project's table and column names, keys, settings and the descriptions written
 // here. No data is used. Descriptions are saved to your own draft, like any other setting.
-import { api, clear, errorBox, h, intro, notice, tip, url } from './util.js';
+import { api, busy, clear, errorBox, h, intro, notice, tip, url } from './util.js';
 import { saveFile, sizedSvg } from './erd.js';
-import { assistantAllows, suggestLabels } from './assist.js';
+import { assistantAllows, suggestDescriptions, suggestLabels } from './assist.js';
+import { queriesPanel } from './queries.js';
 
 const memory = {};              // per project and config: the last choices
 const TEXT_MAX = 2000;          // the limits the settings schema enforces
@@ -58,7 +59,7 @@ function renderDiagram(text) {
 export async function docsTab(root, ctx) {
   const enc = encodeURIComponent;
   const key = `${ctx.name}/${ctx.config}`;
-  const state = memory[key] || (memory[key] = { schema: '', around: '', depth: '1' });
+  const state = memory[key] || (memory[key] = { schema: '', around: '', depth: '1', generation: false });
   const errors = h('div', { 'aria-live': 'polite' });
   const status = h('p', { class: 'muted', 'aria-live': 'polite' });
   const grid = h('div', {});
@@ -73,7 +74,13 @@ export async function docsTab(root, ctx) {
       clear(errors);
       suggestLabels(wanted);
     } }, 'Suggest names and definitions (AI)');
-  assistantAllows('ontology_labels').then((ok) => { suggestBtn.hidden = !ok; });
+  let aiAllowed = false;
+  assistantAllows('ontology_labels').then((ok) => {
+    suggestBtn.hidden = !ok;
+    aiAllowed = ok;
+    document.querySelectorAll('.docs-suggest-cols').forEach((b) => { b.hidden = !ok; });
+  });
+  const COLUMNS_PER_ASK = 10;   // a proposal holds at most ten changes
   const ontology = h('pre', { class: 'erd-text', tabindex: '0' });
   let data = null;
 
@@ -83,6 +90,14 @@ export async function docsTab(root, ctx) {
     if (state.around) { query.set('around', state.around); query.set('depth', state.depth); }
     return query;
   };
+  // The LLM pack's files (and the export for MCP) can also say how each column is generated.
+  const packQuery = () => {
+    const query = scopeQuery();
+    if (state.generation) query.set('generation', 'true');
+    return query;
+  };
+  const generationBox = h('input', { type: 'checkbox', id: 'docs-generation', class: 'form-check-input',
+    onchange: () => { state.generation = generationBox.checked; renderDownloads(); } });
   const base = `/api/projects/${enc(ctx.name)}/docs`;
 
   const schemaPick = h('select', { 'aria-label': 'Schema', onchange: () => { state.schema = schemaPick.value; load(); } });
@@ -274,8 +289,10 @@ export async function docsTab(root, ctx) {
     descBoxT.value = table.description || '';
     tableField(descBoxT, table, 'description', showSummary);
     const tableCount = counter(descBoxT, TEXT_MAX);
-    detail.append(h('summary', {}, h('strong', {}, table.name), ` ${table.columns.length} columns`, summaryNote),
+    detail.append(h('summary', {}, h('strong', {}, table.name), ` ${table.columns.length} columns`,
+      reviewBadge(table), summaryNote),
       h('div', { class: 'docs-table-desc' },
+        reviewControl(table),
         h('div', { class: 'docs-field' }, h('label', {}, 'Table label ', labelBoxT)),
         h('div', { class: 'docs-field' }, h('label', {}, 'Table description ', descBoxT), tableCount.note)),
       h('table', { class: 'table table-sm docs-grid' },
@@ -284,10 +301,50 @@ export async function docsTab(root, ctx) {
     return detail;
   }
 
+  // --- review marks --------------------
+  // A table marked reviewed is shown to an LLM and in the ontology as checked by a person. The mark
+  // is saved to your draft and counts only once it is adopted into the shared settings.
+  const isMarked = (table) => data.marked_reviewed.includes(table.name);
+  function reviewBadge(table) {
+    if (table.reviewed) return h('span', { class: 'badge text-bg-success ms-2' }, 'reviewed');
+    if (isMarked(table)) return h('span', { class: 'badge text-bg-secondary ms-2' }, 'marked reviewed, not yet adopted');
+    return null;
+  }
+  function reviewControl(table) {
+    const marked = isMarked(table);
+    const button = h('button', { type: 'button', class: 'button secondary btn-sm',
+      title: marked ? 'Take the reviewed mark off this table, in your draft.'
+        : 'Say a person has checked this table’s label, description and columns. The mark is saved to your draft '
+          + 'and counts once it is adopted.' }, marked ? 'Clear the reviewed mark' : 'Mark reviewed');
+    button.addEventListener('click', () => guard(async () => {
+      await busy(button, errors, async () => {
+        await send(marked ? [{ op: 'delete', path: ['tables', table.name, 'reviewed'] }]
+          : [{ op: 'set', path: ['tables', table.name, 'reviewed'], value: true }]);
+        await load();
+      });
+    }));
+    const suggest = h('button', { type: 'button', class: 'button secondary btn-sm docs-suggest-cols', hidden: !aiAllowed,
+      title: 'Ask the assistant for short descriptions of up to ten columns of this table that have none. It is sent '
+        + 'table and column names and the descriptions written here, never data, allowed values or example queries. '
+        + 'You decide whether to apply each suggestion.' }, 'Suggest column descriptions (AI)');
+    suggest.addEventListener('click', () => {
+      const blank = table.columns.filter((c) => !c.description).slice(0, COLUMNS_PER_ASK).map((c) => c.name);
+      if (!blank.length) { clear(errors, notice('info', `Every column of ${table.name} already has a description.`)); return; }
+      clear(errors);
+      suggestDescriptions(table.name, blank);
+    });
+    return h('p', { class: 'inline' }, button, suggest,
+      h('span', { class: 'muted' }, table.reviewed ? ' Reviewed, in the adopted settings.'
+        : marked ? ' Marked in your draft; it counts once the draft is adopted.' : ' Not reviewed: shown as a draft.'));
+  }
+
   function refreshCoverage() {
     const c = data.coverage;
-    status.textContent = `${c.tables} table${c.tables === 1 ? '' : 's'}: ${c.tables_described} described. `
-      + `${c.columns} columns: ${c.columns_described} described. The LLM prompt text is about `
+    const reviewed = data.dictionary.tables.filter((t) => t.reviewed).length;
+    status.textContent = `${c.tables} table${c.tables === 1 ? '' : 's'}: ${c.tables_described} described, `
+      + `${reviewed} reviewed. ${c.columns} columns: ${c.columns_described} described `
+      + `(${c.columns ? Math.round((100 * c.columns_described) / c.columns) : 100}%). `
+      + `${data.examples} example quer${data.examples === 1 ? 'y' : 'ies'} in view. The LLM prompt text is about `
       + `${data.pack_size.tokens.toLocaleString()} tokens.`;
   }
 
@@ -333,14 +390,45 @@ export async function docsTab(root, ctx) {
         } catch (err) { win.close(); throw err; } finally { button.disabled = false; }
       }) }, label);
     }
-    const query = scopeQuery();
+    const query = id.startsWith('llm-') ? packQuery() : scopeQuery();
     query.set('format', id);
     return h('a', { class: 'button secondary', title: help, href: url(`${base}/download?${query}`), download: '' }, label);
   }
 
+  // Every file above, the example queries in view, the JSON Schemas and a manifest with each file's
+  // hash, as one <source ID>.sdgdocs.zip that an MCP server can load. Fetched first, so a refusal is
+  // shown here instead of being saved as a file.
+  function mcpButton() {
+    const button = h('button', { class: 'button',
+      title: 'One .sdgdocs.zip with every document, the example queries in view and a manifest, for an MCP server or '
+        + 'another tool. The same file as `synthgen docs --zip`.' }, 'Download for MCP');
+    button.addEventListener('click', () => guard(async () => {
+      await busy(button, errors, async () => {
+        let response;
+        try { response = await fetch(url(`${base}/archive?${packQuery()}`)); } catch (err) {
+          throw new Error('Cannot reach the tool. Is it still running in your terminal?');
+        }
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw new Error(body.error || `Something went wrong (${response.status}).`);
+        }
+        const name = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') || '');
+        saveFile(await response.blob(), name ? name[1] : `${data.source_id}.sdgdocs.zip`);
+        clear(errors, notice('info', `Saved ${name ? name[1] : 'the export'}. Its manifest.json lists every file with its `
+          + `hash. Source ID: ${data.source_id} (change it on the project’s Overview).`));
+      });
+    }));
+    return button;
+  }
+
   function renderDownloads() {
+    generationBox.checked = state.generation;
     clear(downloads, DOWNLOADS.map(([group, items]) => h('div', { class: 'docs-group' },
-      h('strong', {}, group), ' ', h('span', { class: 'inline' }, items.map(downloadButton)))));
+      h('strong', {}, group), ' ', h('span', { class: 'inline' }, items.map(downloadButton)))),
+    h('div', { class: 'docs-group form-check' }, generationBox,
+      h('label', { for: 'docs-generation', class: 'form-check-label' },
+        ' In the LLM pack, also say how each column is generated (useful only for this synthetic data)')),
+    h('div', { class: 'docs-group' }, h('strong', {}, 'For an MCP server'), ' ', mcpButton()));
   }
 
   async function load() {
@@ -376,6 +464,7 @@ export async function docsTab(root, ctx) {
     notice('warn', h('strong', {}, 'Use fictional wording only. '),
       'Never type real client, matter or personnel details into a description. Text that looks like a real identifier is refused.'),
     h('div', { class: 'panel' }, h('h3', {}, 'Data dictionary'), grid, dialog),
+    queriesPanel(ctx, () => load()),
     h('div', { class: 'panel' }, h('details', {}, h('summary', {}, 'Draft ontology (Turtle)'), ontology)));
   await load();
 }

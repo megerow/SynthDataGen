@@ -505,3 +505,58 @@ def test_an_unreadable_or_oversized_list_is_refused(tmp_path, list_bundle):
 def test_a_changed_list_fails_the_checksum(tmp_path, list_bundle):
     refused(tmp_path, rebuild(list_bundle, change={"lists/spare.txt": lambda b: b"Other\n"},
                               keep_hashes=True), "checksum")
+
+
+# --- example queries and source ID (schema-context-accuracy) ------------------------------------
+
+PAIR = (b"-- question: How many applications are there?\n"
+        b"SELECT COUNT(*) FROM applications;\n")
+
+
+def test_example_queries_travel_and_odd_ones_stay_out(source, tmp_path):
+    folder = source.root / "Patents" / "queries"
+    folder.mkdir()
+    (folder / "count_applications.sql").write_bytes(PAIR)
+    (folder / "odd name.sql").write_bytes(PAIR)
+    (folder / ".removed").mkdir()
+    (folder / ".removed" / "old.sql.20260101T000000Z").write_bytes(PAIR)
+    out = tmp_path / "p.zip"
+    summary = export_project(source, "Patents", out)
+    data = out.read_bytes()
+    assert "queries/count_applications.sql" in names(data)
+    assert not any("odd" in n or ".removed" in n for n in names(data))
+    result = import_project(fresh(tmp_path), data, "Copy")
+    assert result.queries == 1
+    assert (result.path / "queries" / "count_applications.sql").read_bytes() == PAIR
+    assert summary.files
+
+
+def test_an_example_query_that_leaks_refuses_the_import(bundle, tmp_path):
+    bad = rebuild(bundle, add={"queries/leak.sql": b"-- question: Forbidden Client Name?\n"
+                                                    b"SELECT 1;\n"})
+    with pytest.raises(BundleError) as caught:
+        import_project(fresh(tmp_path), bad)
+    assert any("queries/leak.sql" in p and "safety" in p for p in caught.value.problems)
+    assert "Forbidden" not in str(caught.value)
+    assert not (tmp_path / "dst" / "Patents").exists()
+
+
+def test_a_set_source_id_travels_and_a_clash_is_refused(source, tmp_path):
+    source.set_source_id("Patents", "ip-filings")
+    out = tmp_path / "p.zip"
+    export_project(source, "Patents", out)
+    data = out.read_bytes()
+    target = fresh(tmp_path)
+    first = import_project(target, data)
+    assert first.source_id == "ip-filings"
+    assert target.project(first.name).source_id == "ip-filings"
+    with pytest.raises(BundleError) as caught:
+        import_project(target, data, "Copy")
+    assert caught.value.source_id_taken and "ip-filings" in str(caught.value)
+    copy = import_project(target, data, "Copy", source_id="ip-filings-copy")
+    assert target.project("Copy").source_id == "ip-filings-copy" == copy.source_id
+
+
+def test_a_default_source_id_is_not_written_into_the_file(bundle):
+    meta = read_container(bundle)["project.yaml"].decode()
+    assert "source_id" not in meta

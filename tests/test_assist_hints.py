@@ -32,7 +32,9 @@ def ids(hints):
 
 def test_a_healthy_project_that_was_previewed_has_nothing_to_say():
     ddl = "CREATE TABLE t (t_id INT NOT NULL PRIMARY KEY, name VARCHAR(40) NOT NULL);"
-    assert build_hints(state(schema=parse_ddl(ddl))) == []
+    described = {"tables": {"t": {"column_docs": {"t_id": {"description": "The key."},
+                                                  "name": {"description": "A fictional name."}}}}}
+    assert build_hints(state(schema=parse_ddl(ddl), config=described)) == []
 
 
 def test_config_problems_come_first_and_name_the_first_one():
@@ -203,3 +205,80 @@ def test_checking_the_same_text_from_several_requests_at_once_does_not_collide(t
         t.join()
     assert errors == []
     assert not list(project.path.glob(".check-*"))          # and nothing is left behind
+
+
+# --- documentation: descriptions, renames and stale review marks ---------------------------------
+
+DOCS_DDL = """
+CREATE TABLE clients (client_id INT NOT NULL PRIMARY KEY, status VARCHAR(10) NOT NULL
+    CHECK (status IN ('open', 'closed')), note VARCHAR(40) NULL, extra VARCHAR(40) NULL,
+    other VARCHAR(40) NULL);
+CREATE TABLE matters (matter_id INT NOT NULL PRIMARY KEY,
+    client_id INT NOT NULL REFERENCES clients(client_id), title VARCHAR(80) NULL);
+"""
+
+
+def docs_hint(hints, hint_id):
+    return next((h for h in hints if h.id == hint_id), None)
+
+
+def test_few_descriptions_get_a_hint_that_names_keys_and_coded_columns_first():
+    hint = docs_hint(build_hints(state(schema=parse_ddl(DOCS_DDL))), "descriptions")
+    assert hint.text == "0 of 8 columns have a description." and hint.route == {"tab": "docs"}
+    assert hint.why.endswith("columns: clients.client_id, clients.status, matters.matter_id, "
+                             "matters.client_id and 4 more.")
+    assert "open" not in hint.why                       # names only, never the CHECK values
+    docs = {"tables": {t: {"column_docs": {c: {"description": "x."} for c in cols}}
+                       for t, cols in (("clients", ["client_id", "status", "note", "extra"]),
+                                       ("matters", ["matter_id", "client_id", "title"]))}}
+    assert docs_hint(build_hints(state(schema=parse_ddl(DOCS_DDL), config=docs)),
+                     "descriptions") is None              # 7 of 8 is enough
+
+
+def exported(ddl, config=None):
+    from synthgen.docs.snapshot import make_snapshot
+    return make_snapshot(parse_ddl(ddl), config or {}, "legal")
+
+
+def test_nothing_to_say_without_an_export_or_when_nothing_changed():
+    schema = parse_ddl(DOCS_DDL)
+    quiet = {"renamed-since-export", "review-stale"}
+    assert not quiet & set(ids(build_hints(state(schema=schema))))
+    same = build_hints(state(schema=schema, exported=exported(DOCS_DDL)))
+    assert not quiet & set(ids(same))
+
+
+def test_a_renamed_table_and_column_get_the_pin_that_keeps_the_old_id():
+    renamed = DOCS_DDL.replace("TABLE matters", "TABLE cases").replace("note VARCHAR",
+                                                                       "remark VARCHAR")
+    hint = docs_hint(build_hints(state(schema=parse_ddl(renamed), exported=exported(DOCS_DDL))),
+                     "renamed-since-export")
+    assert hint.severity == "warn" and "2 tables or columns" in hint.text
+    assert "cases looks like matters renamed: set tables.cases.id to matters" in hint.why
+    assert "clients.remark looks like note renamed: set tables.clients.column_docs.remark.id to " \
+           "note" in hint.why
+    pinned = {"tables": {"cases": {"id": "matters"},
+                         "clients": {"column_docs": {"remark": {"id": "note"}}}}}
+    assert docs_hint(build_hints(state(schema=parse_ddl(renamed), config=pinned,
+                                       exported=exported(DOCS_DDL))),
+                     "renamed-since-export") is None
+
+
+def test_a_removed_column_is_listed_as_gone():
+    fewer = DOCS_DDL.replace(" other VARCHAR(40) NULL", "").replace("extra VARCHAR(40) NULL,",
+                                                                   "extra VARCHAR(40) NULL")
+    hint = docs_hint(build_hints(state(schema=parse_ddl(fewer), exported=exported(DOCS_DDL))),
+                     "renamed-since-export")
+    assert "Gone, or renamed beyond recognition: clients.other" in hint.why
+
+
+def test_a_changed_table_still_marked_reviewed_is_flagged():
+    marked = {"tables": {"clients": {"reviewed": True}, "matters": {"reviewed": True}}}
+    changed = DOCS_DDL.replace("note VARCHAR(40)", "note VARCHAR(40), added INT")
+    hints = build_hints(state(schema=parse_ddl(changed), config=marked,
+                              exported=exported(DOCS_DDL, marked)))
+    hint = docs_hint(hints, "review-stale")
+    assert hint.text.startswith("1 table changed") and "clients" in hint.why
+    assert "matters" not in hint.why
+    unmarked = build_hints(state(schema=parse_ddl(changed), exported=exported(DOCS_DDL)))
+    assert docs_hint(unmarked, "review-stale") is None

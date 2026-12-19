@@ -275,6 +275,14 @@ export async function suggestLabels(tables) {
   await ask(`Suggest a label and a short definition for these tables: ${tables.join(', ')}`, { task: 'ontology_labels' });
 }
 
+// Ask for short descriptions of one table's undescribed columns (the same owner-allowed task: it is
+// sent names and the words people wrote, never data, CHECK values or example queries).
+export async function suggestDescriptions(table, columns) {
+  if (!(await assistantAllows('ontology_labels')) || !current || !columns.length) return;
+  if (!drawer) openPanel();
+  await ask(`Suggest column descriptions for table ${table}: ${columns.join(', ')}`, { task: 'ontology_labels' });
+}
+
 // Called each time a project page is drawn: the Ask button, or nothing when the owner has not turned the
 // assistant on. The panel itself stays on the page between tabs, so changing tab does not lose the talk.
 export async function assistantButton(ctx) {
