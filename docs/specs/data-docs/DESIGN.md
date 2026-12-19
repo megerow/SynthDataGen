@@ -93,6 +93,9 @@ and again before they go to the assistant.
 - Every inferred triple gets `skos:note "draft: inferred from schema, needs review"` or an
   `a :DraftItem` marker, so reviewers can find what is guessed; the header says it is a draft.
 - Choice-value columns are *not* turned into enumerations in this version (value files hold data).
+  Amended by `schema-context-accuracy`: values listed in a DDL CHECK constraint are schema, not data, and
+  are included (leak-checked) as allowed values and as draft enumerations. Config `choice`/`listed`/`constant`
+  values and list files are still never included.
 
 **AI wording (optional, owner-enabled).** A new assistant task `ontology_labels`, Claude API only, available
 only when `assistant_enabled` is set. It is sent: table names, column names, link pairs, and user-written
@@ -172,7 +175,8 @@ Diagram tab does for SVG.
 - Open: should the Documentation tab be visible to every role? (Assumed: everyone who can open the project, as
   with Diagram.)
 - Open: the generator summary of a column: only the kind and names, or also numeric ranges and weights? (Assumed:
-  kind, named pool/list/file, numeric ranges; never choice values themselves.)
+  kind, named pool/list/file, numeric ranges; never choice values themselves. DDL CHECK values are
+  included since `schema-context-accuracy`.)
 
 ## Success criteria
 - On the Pitchbook project, the Documentation tab produces a dictionary for all 28 tables, with generator
