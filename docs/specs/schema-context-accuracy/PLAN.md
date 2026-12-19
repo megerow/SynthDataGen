@@ -88,8 +88,23 @@ Approved (owner, 2026-12-18)
       example and the zip layout). Add `tests/test_export_contract.py`: the page's examples validate against the published
       schemas, every manifest and pack field is named in the page, and a reader that does not import
       `synthgen` opens a zip, checks its hashes and validates its JSON with the bundled schemas.
-- [ ] 13. Docs: `docs/guide/USER-GUIDE.md` and `docs/user-guide.md` (Example queries panel, Mark
+- [x] 13. Docs: `docs/guide/USER-GUIDE.md` and `docs/user-guide.md` (Example queries panel, Mark
       reviewed, Download for MCP, `source_id`, `synthgen docs --zip`). Release notes saying pack v2 breaks v1
       consumers and introducing contract version 1. Run `scripts/sync_assist_guide.py`.
+      The repo keeps only a template (`docs/release-notes-TEMPLATE.md`), so the lines to paste under
+      "What changed" when the next release notes are written are these:
+      - **Breaking for LLM-pack readers:** the JSON pack is now `schema_version` 2. It adds stable
+        `id`s, `source_id`, `concept` IRIs, allowed values from DDL CHECKs, `checks`, `unique`,
+        `range`, `approx_rows`, review `status` and `origin`, and `examples`. `generator` is now
+        optional (only with *also say how each column is generated* / `--include-generation`). A reader
+        written for version 1 rejects version 2; see `docs/export-contract.md`.
+      - New: **Download for MCP** and `synthgen docs --zip`, which write one deterministic
+        `<source ID>.sdgdocs.zip` with a manifest of hashes. This introduces documentation export
+        contract version 1 (`docs/export-contract.md`).
+      - New: example queries (Documentation tab, `queries/*.sql`), Mark reviewed, a source ID per
+        project, and hints for few descriptions, changed IDs and stale review marks.
+      - The ontology's IRIs are now built from stable IDs (`table:`, `column:`, `link:`…), so IRIs
+        from earlier drafts do not match.
+      - Projects exported from this version include `queries/` and `source_id`.
 - [ ] 14. Final review against the DESIGN success criteria. Full `pytest` and `ruff check .`. Set DESIGN
       Status `Implemented`. Merge to `development` only with the owner's go-ahead.
