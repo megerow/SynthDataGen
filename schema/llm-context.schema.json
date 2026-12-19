@@ -2,12 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://synthdatagen.invalid/llm-context.schema.json",
   "title": "SynthDataGen LLM context pack",
-  "description": "A database's structure for an LLM: names, types, keys and descriptions only.",
+  "description": "A database's structure for an LLM: names, types, keys, the values its DDL allows and descriptions only. Version 2.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "schema_version",
     "project",
+    "source_id",
     "dialect",
     "notice",
     "tables",
@@ -16,9 +17,12 @@
   ],
   "properties": {
     "schema_version": {
-      "const": 1
+      "const": 2
     },
     "project": {
+      "type": "string"
+    },
+    "source_id": {
       "type": "string"
     },
     "dialect": {
@@ -33,13 +37,21 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
+          "id",
           "name",
           "label",
           "description",
+          "status",
+          "origin",
           "primary_key",
+          "approx_rows",
+          "checks",
           "columns"
         ],
         "properties": {
+          "id": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -49,7 +61,50 @@
           "description": {
             "type": "string"
           },
+          "status": {
+            "enum": [
+              "reviewed",
+              "draft"
+            ],
+            "description": "reviewed: a person marked it reviewed and an owner adopted that."
+          },
+          "origin": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "description"
+            ],
+            "properties": {
+              "label": {
+                "enum": [
+                  "person",
+                  "inferred"
+                ]
+              },
+              "description": {
+                "enum": [
+                  "person",
+                  "none"
+                ]
+              }
+            }
+          },
           "primary_key": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "approx_rows": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "The synthetic volume, not a measured count."
+          },
+          "checks": {
             "type": "array",
             "items": {
               "type": "string"
@@ -61,17 +116,26 @@
               "type": "object",
               "additionalProperties": false,
               "required": [
+                "id",
                 "name",
                 "type",
                 "nullable",
                 "primary_key",
                 "identity",
+                "unique",
                 "references",
-                "generator",
+                "allowed_values",
+                "values_truncated",
+                "range",
                 "label",
-                "description"
+                "description",
+                "status",
+                "origin"
               ],
               "properties": {
+                "id": {
+                  "type": "string"
+                },
                 "name": {
                   "type": "string"
                 },
@@ -87,20 +151,84 @@
                 "identity": {
                   "type": "boolean"
                 },
+                "unique": {
+                  "type": "boolean"
+                },
                 "references": {
                   "type": "array",
                   "items": {
                     "type": "string"
                   }
                 },
-                "generator": {
-                  "type": "string"
+                "allowed_values": {
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "description": "From the DDL's CHECK constraint."
+                },
+                "values_truncated": {
+                  "type": "boolean"
+                },
+                "range": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "min": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "string"
+                    },
+                    "start": {
+                      "type": "string"
+                    },
+                    "end": {
+                      "type": "string"
+                    }
+                  }
                 },
                 "label": {
                   "type": "string"
                 },
                 "description": {
                   "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "reviewed",
+                    "draft"
+                  ],
+                  "description": "reviewed: a person marked it reviewed and an owner adopted that."
+                },
+                "origin": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "label",
+                    "description"
+                  ],
+                  "properties": {
+                    "label": {
+                      "enum": [
+                        "person",
+                        "inferred"
+                      ]
+                    },
+                    "description": {
+                      "enum": [
+                        "person",
+                        "none"
+                      ]
+                    }
+                  }
+                },
+                "generator": {
+                  "type": "string",
+                  "description": "How the synthetic data is made; present only when asked for."
                 }
               }
             }
@@ -114,6 +242,7 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
+          "id",
           "child",
           "child_columns",
           "parent",
@@ -123,6 +252,9 @@
           "declared"
         ],
         "properties": {
+          "id": {
+            "type": "string"
+          },
           "child": {
             "type": "string"
           },
@@ -164,6 +296,7 @@
         "required": [
           "term",
           "table",
+          "column",
           "definition"
         ],
         "properties": {
@@ -171,6 +304,9 @@
             "type": "string"
           },
           "table": {
+            "type": "string"
+          },
+          "column": {
             "type": "string"
           },
           "definition": {

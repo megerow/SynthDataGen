@@ -65,6 +65,7 @@ class TableDoc:
     checks: list[str] = field(default_factory=list)      # CHECK predicates that list no values
     approx_rows: int | None = None                       # the config's volume for the table
     id: str = ""                                         # stable ID (see docs/ids.py)
+    reviewed: bool = False                               # marked reviewed, in adopted settings
 
 
 @dataclass(frozen=True)
@@ -217,10 +218,22 @@ def _column_docs(table: Table, parents: dict[tuple[str, str], tuple[list[str], b
     return out
 
 
-def build_dictionary(schema: Schema, data: dict, *, tables: Iterable[str] | None = None
-                     ) -> Dictionary:
+def _reviewed(data: dict, adopted: dict | None, table: Table) -> bool:
+    """Whether a table counts as reviewed: marked in ``data`` and, when the adopted settings are
+    given (``data`` is a draft), marked there too. A mark only counts once an owner adopts it."""
+    marked = _overlay(data, table).get("reviewed") is True
+    if adopted is None:
+        return marked
+    return marked and _overlay(adopted, table).get("reviewed") is True
+
+
+def build_dictionary(schema: Schema, data: dict, *, tables: Iterable[str] | None = None,
+                     adopted: dict | None = None) -> Dictionary:
     """The dictionary for ``tables`` (all when None), from the schema and the raw config ``data``
-    (the parsed YAML, so a draft that is not yet valid still works; bad shapes are ignored)."""
+    (the parsed YAML, so a draft that is not yet valid still works; bad shapes are ignored).
+
+    When ``data`` is a user's draft, pass the shared (adopted) config as ``adopted``: a table
+    counts as reviewed only when both mark it."""
     wanted = None if tables is None else set(tables)
     shown = sorted((t for t in schema.tables.values() if wanted is None or t.full_name in wanted),
                    key=lambda t: (t.full_name.casefold(), t.full_name))
@@ -251,5 +264,6 @@ def build_dictionary(schema: Schema, data: dict, *, tables: Iterable[str] | None
             columns=_column_docs(table, parents, overlay, table_id[table.full_name]),
             primary_key=table.primary_key, description=_text(overlay.get("description")),
             label=_text(overlay.get("label")), checks=_other_checks(table),
-            approx_rows=_approx_rows(data, table, overlay), id=table_id[table.full_name]))
+            approx_rows=_approx_rows(data, table, overlay), id=table_id[table.full_name],
+            reviewed=_reviewed(data, adopted, table)))
     return Dictionary(out, link_docs)

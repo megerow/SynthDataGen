@@ -125,15 +125,17 @@ def scope(schema: Schema, *, schema_name: str | None, around: str | None, depth:
         raise DocsError(str(exc)) from None
 
 
-def overview(schema: Schema, data: dict, project: str, chosen: list[str]) -> dict[str, Any]:
+def overview(schema: Schema, data: dict, project: str, chosen: list[str], *,
+             adopted: dict | None = None, source_id: str = "") -> dict[str, Any]:
     """The JSON the Documentation tab shows."""
-    d = build_dictionary(schema, data, tables=chosen)
+    d = build_dictionary(schema, data, tables=chosen, adopted=adopted)
     turtle = build_ontology(d, project=project)
-    pack = to_llm_markdown(d, project=project)
+    pack = to_llm_markdown(d, project=project, source_id=source_id)
     too_many = len(chosen) > MAX_ENTITIES
     return {
         "dictionary": asdict(d), "coverage": _coverage(d), "ontology": turtle,
-        "pack_size": estimate_size(pack), "pack_json_size": estimate_size(to_llm_json(d)),
+        "pack_size": estimate_size(pack),
+        "pack_json_size": estimate_size(to_llm_json(d, project=project, source_id=source_id)),
         "erd": "" if too_many else build_erd(schema, tables=chosen),
         "erd_truncated": too_many, "tables": chosen,
         "all_tables": sorted(t.full_name for t in schema.tables.values()),
@@ -143,7 +145,8 @@ def overview(schema: Schema, data: dict, project: str, chosen: list[str]) -> dic
 
 def make_file(fmt: str, schema: Schema, data: dict, project: str, chosen: list[str],
               settings: SafetySettings, *, svg: str | None = None,
-              css_href: str | None = None) -> tuple[bytes, str, str]:
+              css_href: str | None = None, adopted: dict | None = None, source_id: str = "",
+              include_generation: bool = False) -> tuple[bytes, str, str]:
     """Make one downloadable file.
 
     Args:
@@ -156,6 +159,9 @@ def make_file(fmt: str, schema: Schema, data: dict, project: str, chosen: list[s
         svg: The drawn diagram, embedded in the ``html`` format only.
         css_href: Link a stylesheet instead of carrying one (the print page); must be this
             server's ``/static/docs-print.css``.
+        adopted: The shared settings when ``data`` is a draft (a reviewed mark counts only there).
+        source_id: The project's source ID, named in the LLM pack.
+        include_generation: Say in the LLM pack how each column is generated.
 
     Returns:
         The content, its media type and a file name.
@@ -170,7 +176,7 @@ def make_file(fmt: str, schema: Schema, data: dict, project: str, chosen: list[s
     if css_href is not None and not _CSS_HREF.match(css_href):
         raise DocsError("the stylesheet address is not allowed")
     check_descriptions(data, settings)
-    d = build_dictionary(schema, data, tables=chosen)
+    d = build_dictionary(schema, data, tables=chosen, adopted=adopted)
     leaks = fact_leaks(d, settings)
     if leaks:
         raise DocsError(f"{leaks[0]} matches the blocked-terms list or looks like a real "
@@ -192,7 +198,8 @@ def make_file(fmt: str, schema: Schema, data: dict, project: str, chosen: list[s
         except OntologyError as exc:
             raise DocsError(str(exc)) from None
     else:
-        body = (to_llm_markdown if fmt == "llm-md" else to_llm_json)(d, project=project)
+        body = (to_llm_markdown if fmt == "llm-md" else to_llm_json)(
+            d, project=project, source_id=source_id, include_generation=include_generation)
         if settings.find(body):
             raise DocsError("the schema context matches the blocked-terms list or looks like a "
                             "real identifier, so it was not made; check table and column names")

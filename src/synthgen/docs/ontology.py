@@ -20,11 +20,11 @@ from __future__ import annotations
 import re
 
 from synthgen.docs.dictionary import ColumnDoc, Dictionary, LinkDoc, TableDoc
+from synthgen.docs.ids import words
 
 DRAFT = "draft: inferred from the schema, needs review"
 _BASE_OK = re.compile(r"^https?://[^\s<>\"{}|\\^`]+[#/]$")
 _PARTS = re.compile(r"[A-Za-z0-9]+")
-_CAMEL_GAP = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 _SQL_BASE = re.compile(r"^[A-Za-z0-9_ ]+")
 
 _XSD = {
@@ -86,12 +86,6 @@ def _camel(text: str, fallback: str) -> str:
     parts = _PARTS.findall(text)
     word = "".join(p[0].upper() + p[1:] for p in parts)
     return word if word else fallback
-
-
-def _humanize(text: str) -> str:
-    """Turn a name such as ``ClosedAt`` or ``deal_item`` into words (``Closed At``)."""
-    words = _PARTS.findall(_CAMEL_GAP.sub(" ", text))
-    return " ".join(words) if words else _one_line(text)
 
 
 class _Local:
@@ -187,7 +181,7 @@ def build_ontology(d: Dictionary, *, base_iri: str | None = None, project: str =
 
     for table in d.tables:
         local = cls[table.name]
-        label = _one_line(table.label) or _humanize(table.name.rsplit(".", 1)[-1])
+        label = _one_line(table.label) or words(table.name.rsplit(".", 1)[-1])
         rows = [("a", "owl:Class"), ("rdfs:label", _lit(label) + "@en")]
         if table.description:
             rows.append(("rdfs:comment", _lit(table.description)))
@@ -210,7 +204,7 @@ def build_ontology(d: Dictionary, *, base_iri: str | None = None, project: str =
         for col in others:
             prop = names.take(f"{local}_{_camel(col.name, 'Column')}")
             rows = [("a", "owl:DatatypeProperty"),
-                    ("rdfs:label", _lit(_one_line(col.label) or _humanize(col.name)) + "@en")]
+                    ("rdfs:label", _lit(_one_line(col.label) or words(col.name)) + "@en")]
             if col.description:
                 rows.append(("rdfs:comment", _lit(col.description)))
             rows += [("rdfs:domain", f":{local}"), ("rdfs:range", _xsd(col)),
@@ -231,7 +225,7 @@ def build_ontology(d: Dictionary, *, base_iri: str | None = None, project: str =
             prop = names.take(stem)
             blocks.append(_block(f":{prop}", [
                 ("a", "owl:ObjectProperty, owl:FunctionalProperty"),
-                ("rdfs:label", _lit(f"has {_humanize(link.parent.rsplit('.', 1)[-1])}") + "@en"),
+                ("rdfs:label", _lit(f"has {words(link.parent.rsplit('.', 1)[-1])}") + "@en"),
                 ("rdfs:comment", _lit(_cardinality(link))),
                 ("rdfs:domain", f":{local}"), ("rdfs:range", f":{parent}"),
                 ("dcterms:source", _lit(f"{table.name}.{', '.join(link.columns)}")),
@@ -242,8 +236,8 @@ def build_ontology(d: Dictionary, *, base_iri: str | None = None, project: str =
             prop = names.take(f"{cls[a]}_{cls[b]}")
             blocks.append(_block(f":{prop}", [
                 ("a", "owl:ObjectProperty"),
-                ("rdfs:label", _lit(f"{_humanize(a.rsplit('.', 1)[-1])} to "
-                                    f"{_humanize(b.rsplit('.', 1)[-1])}") + "@en"),
+                ("rdfs:label", _lit(f"{words(a.rsplit('.', 1)[-1])} to "
+                                    f"{words(b.rsplit('.', 1)[-1])}") + "@en"),
                 ("rdfs:domain", f":{cls[a]}"), ("rdfs:range", f":{cls[b]}"),
                 ("dcterms:source", _lit(table.name)),
                 ("skos:note", _lit(f"draft: candidate relationship through the junction table "

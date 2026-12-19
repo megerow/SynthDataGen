@@ -221,3 +221,20 @@ def test_check_values_are_in_the_downloaded_dictionary(tmp_path):
         reply = c.get(f"{BASE}/docs/download?config=config.yaml&format=csv")
     rows = list(csv.DictReader(io.StringIO(reply.content.decode("utf-8-sig"))))
     assert next(r for r in rows if r["Column"] == "Stage")["Allowed values"] == "'seed', 'growth'"
+
+
+def test_the_pack_names_the_source_and_leaves_generation_out_unless_asked(client):
+    reply = client.get(f"{BASE}/docs/download?config=config.yaml&format=llm-json")
+    pack = json.loads(reply.content)
+    assert pack["schema_version"] == 2 and pack["source_id"] == "pb-project"
+    assert all("generator" not in c for t in pack["tables"] for c in t["columns"])
+    reply = client.get(f"{BASE}/docs/download?config=config.yaml&format=llm-json&generation=true")
+    assert all("generator" in c for t in json.loads(reply.content)["tables"] for c in t["columns"])
+
+
+def test_a_reviewed_mark_in_a_draft_does_not_count_until_adopted(client):
+    assert edit(client, [{"op": "set", "path": ["tables", "PB.Company", "reviewed"],
+                          "value": True}]).status_code in (200, 400)
+    reply = client.get(f"{BASE}/docs/download?config=config.yaml&format=llm-json")
+    pack = json.loads(reply.content)
+    assert all(t["status"] == "draft" for t in pack["tables"])

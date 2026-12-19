@@ -195,10 +195,13 @@ def create_app(workspace_root: Path | None = None, *, port: int = 8765,
 
     @app.get("/api/projects/{name}/docs/download")
     def docs_download(name: str, config: str, format: str, schema: str | None = None,
-                      around: str | None = None, depth: int = 1) -> Response:
-        """One file: md, csv, xlsx, html, ttl, llm-md or llm-json."""
+                      around: str | None = None, depth: int = 1,
+                      generation: bool = False) -> Response:
+        """One file: md, csv, xlsx, html, ttl, llm-md or llm-json. ``generation`` adds to the LLM
+        pack how each column is generated."""
         return _file_response(service.docs_file(name, config, format, schema_name=schema,
-                                                around=around, depth=depth))
+                                                around=around, depth=depth,
+                                                include_generation=generation))
 
     @app.post("/api/projects/{name}/docs/html")
     def docs_html(name: str, body: DocsHtmlBody) -> Response:

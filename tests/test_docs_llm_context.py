@@ -40,7 +40,7 @@ def dictionary(data=None):
 def test_markdown_blocks_join_paths_glossary_and_dialect():
     md = to_llm_markdown(dictionary(), project="Pitch")
     assert "T-SQL" in md and "Pitch" in md
-    assert "names, types, keys and descriptions only" in md.lower()
+    assert "names, types, keys, the values its ddl allows and descriptions only" in md.lower()
     assert "CREATE TABLE PB.Company (" in md
     assert "  Name NVARCHAR(80) NOT NULL,  -- Trading name." in md
     assert "PRIMARY KEY (CompanyID)" in md
@@ -53,9 +53,22 @@ def test_markdown_blocks_join_paths_glossary_and_dialect():
 
 def test_no_data_values_anywhere():
     d = dictionary()
-    for text in (to_llm_markdown(d), to_llm_json(d)):
+    for text in (to_llm_markdown(d), to_llm_json(d),
+                 to_llm_markdown(d, include_generation=True),
+                 to_llm_json(d, include_generation=True)):
         assert "SecretA" not in text and "SecretB" not in text
-        assert "choice" in text                              # the generator kind is shown
+
+
+def test_generation_is_left_out_unless_asked_for():
+    d = dictionary()
+    assert "generated as" not in to_llm_markdown(d)
+    assert "generated as choice" in to_llm_markdown(d, include_generation=True)
+    plain = json.loads(to_llm_json(d))
+    assert all("generator" not in c for t in plain["tables"] for c in t["columns"])
+    full = json.loads(to_llm_json(d, include_generation=True))
+    jsonschema.validate(full, LLM_CONTEXT_SCHEMA)
+    stage = next(c for t in full["tables"] for c in t["columns"] if c["name"] == "Stage")
+    assert stage["generator"] == "choice"
 
 
 def test_descriptions_cannot_break_out_of_the_comment():
@@ -77,13 +90,13 @@ def test_json_validates_against_the_published_schema():
     text = to_llm_json(dictionary(), project="Pitch")
     data = json.loads(text)
     jsonschema.validate(data, LLM_CONTEXT_SCHEMA)
-    assert data["schema_version"] == 1 and data["dialect"] == "T-SQL"
+    assert data["schema_version"] == 2 and data["dialect"] == "T-SQL"
     assert [t["name"] for t in data["tables"]] == ["PB.Company", "PB.Deal", "PB.Note"]
     joins = {(j["child"], tuple(j["child_columns"])): j for j in data["joins"]}
     assert joins[("PB.Note", ("DealID",))]["declared"] is True
     assert joins[("PB.Deal", ("CompanyID",))]["cardinality"] == "many_to_one"
     assert joins[("PB.Deal", ("CompanyID",))]["optional"] is False
-    assert data["glossary"] == [{"term": "Company", "table": "PB.Company",
+    assert data["glossary"] == [{"term": "Company", "table": "PB.Company", "column": "",
                                  "definition": "A fictional company."}]
 
 
@@ -102,3 +115,70 @@ def test_no_host_user_or_path_and_stable_output():
 
 def test_size_estimate():
     assert estimate_size("a" * 400) == {"characters": 400, "tokens": 100}
+
+
+# --- version 2 -----------------------------------------------------------------------------------
+
+FACTS_DDL = """
+CREATE TABLE dbo.clients (
+    client_id INT NOT NULL PRIMARY KEY, client_number VARCHAR(12) NOT NULL UNIQUE,
+    status VARCHAR(20) NOT NULL CHECK (status IN ('active', 'inactive', 'archived')),
+    opened_on DATE NOT NULL, closed_on DATE NULL,
+    CONSTRAINT ck_dates CHECK (closed_on IS NULL OR closed_on >= opened_on));
+CREATE TABLE dbo.matters (matter_id INT NOT NULL PRIMARY KEY, client_id INT NOT NULL,
+    CONSTRAINT fk_m_c FOREIGN KEY (client_id) REFERENCES dbo.clients (client_id));
+"""
+FACTS_DATA = {
+    "volumes": {"clients": 200},
+    "tables": {"clients": {
+        "label": "Client", "description": "A fictional client.", "reviewed": True,
+        "columns": {"opened_on": {"generator": "date_range", "start": "2005-01-01",
+                                  "end": "2024-12-31"}},
+        "column_docs": {"status": {"label": "Client status",
+                                   "description": "Where the client relationship stands."}}}}}
+
+
+def facts(data=FACTS_DATA, adopted=None):
+    return build_dictionary(parse_ddl(FACTS_DDL), data, adopted=adopted)
+
+
+def test_markdown_v2_states_allowed_values_unique_range_rows_and_checks():
+    md = to_llm_markdown(facts(), source_id="legal-billing")
+    assert "Source ID: legal-billing" in md
+    assert "allowed: 'active', 'inactive', 'archived'" in md
+    assert "client_number VARCHAR(12) NOT NULL,  -- unique" in md
+    assert "range 2005-01-01..2024-12-31" in md
+    assert "-- about 200 rows (synthetic volume)" in md
+    assert "-- check: closed_on IS NULL OR closed_on >= opened_on" in md
+    assert "- Client status: clients.status. Where the client relationship stands." in md
+
+
+def test_json_v2_fields():
+    data = json.loads(to_llm_json(facts(), source_id="legal-billing"))
+    jsonschema.validate(data, LLM_CONTEXT_SCHEMA)
+    assert data["source_id"] == "legal-billing"
+    clients = next(t for t in data["tables"] if t["name"] == "clients")
+    assert clients["id"] == "clients" and clients["approx_rows"] == 200
+    assert clients["status"] == "reviewed"
+    assert clients["origin"] == {"label": "person", "description": "person"}
+    assert clients["checks"] == ["closed_on IS NULL OR closed_on >= opened_on"]
+    cols = {c["name"]: c for c in clients["columns"]}
+    assert cols["status"]["allowed_values"] == ["active", "inactive", "archived"]
+    assert cols["status"]["id"] == "clients.status"
+    assert cols["client_number"]["unique"] is True
+    assert cols["opened_on"]["range"] == {"start": "2005-01-01", "end": "2024-12-31"}
+    assert cols["opened_on"]["label"] == "opened on"
+    assert cols["opened_on"]["origin"] == {"label": "inferred", "description": "none"}
+    matters = next(t for t in data["tables"] if t["name"] == "matters")
+    assert matters["status"] == "draft" and matters["approx_rows"] is None
+    assert matters["label"] == "matters"
+    assert [j["id"] for j in data["joins"]] == ["matters>clients:client_id"]
+    assert {"term": "Client status", "table": "clients", "column": "status",
+            "definition": "Where the client relationship stands."} in data["glossary"]
+
+
+def test_a_draft_reviewed_mark_counts_only_once_adopted():
+    not_yet = json.loads(to_llm_json(facts(adopted={})))
+    assert next(t for t in not_yet["tables"] if t["name"] == "clients")["status"] == "draft"
+    adopted = json.loads(to_llm_json(facts(adopted=FACTS_DATA)))
+    assert next(t for t in adopted["tables"] if t["name"] == "clients")["status"] == "reviewed"

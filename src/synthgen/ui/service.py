@@ -352,6 +352,20 @@ class Service:
                 pass
         return schema, data if isinstance(data, dict) else {}
 
+    def _docs_context(self, name: str, config: str | None) -> dict[str, Any]:
+        """What the docs builders need besides the schema and draft: the adopted settings (when
+        this user documents a draft, so a reviewed mark counts only once adopted) and the
+        project's source ID."""
+        project = self.workspace.project(name)
+        adopted: dict[str, Any] | None = None
+        if config and project.has_draft(self.user, config):
+            try:
+                shared = to_plain(project.config_path(config).read_text(encoding="utf-8"))
+            except (EditError, OSError):
+                shared = {}
+            adopted = shared if isinstance(shared, dict) else {}
+        return {"adopted": adopted, "source_id": project.source_id}
+
     def docs(self, name: str, config: str, *, schema_name: str | None = None,
              around: str | None = None, depth: int = 1) -> dict[str, Any]:
         """The dictionary, ontology preview and sizes for the Documentation tab (this user's draft
@@ -359,13 +373,15 @@ class Service:
         schema, data = self._docs_inputs(name, config)
         try:
             chosen = docs_files.scope(schema, schema_name=schema_name, around=around, depth=depth)
-            return docs_files.overview(schema, data, name, chosen)
+            return docs_files.overview(schema, data, name, chosen,
+                                       **self._docs_context(name, config))
         except (docs_files.DocsError, OntologyError) as exc:
             raise UiError(str(exc)) from None
 
     def docs_file(self, name: str, config: str, fmt: str, *, schema_name: str | None = None,
                   around: str | None = None, depth: int = 1, svg: str | None = None,
-                  css_href: str | None = None) -> tuple[bytes, str, str]:
+                  css_href: str | None = None,
+                  include_generation: bool = False) -> tuple[bytes, str, str]:
         """Make one downloadable file: (content, media type, file name).
 
         Args:
@@ -377,6 +393,7 @@ class Service:
             depth: How many links away the neighbours may be.
             svg: The drawn diagram to embed (``html`` only).
             css_href: This server's print stylesheet, to link instead of carrying style.
+            include_generation: Say in the LLM pack how each column is generated.
 
         Raises:
             UiError: If the scope, format or text is not acceptable.
@@ -385,7 +402,8 @@ class Service:
         try:
             chosen = docs_files.scope(schema, schema_name=schema_name, around=around, depth=depth)
             return docs_files.make_file(fmt, schema, data, name, chosen, load_safety(), svg=svg,
-                                        css_href=css_href)
+                                        css_href=css_href, include_generation=include_generation,
+                                        **self._docs_context(name, config))
         except docs_files.DocsError as exc:
             raise UiError(str(exc)) from None
 

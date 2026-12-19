@@ -23,6 +23,8 @@ import re
 from collections.abc import Iterable, Mapping
 
 _RUN = re.compile(r"[^a-z0-9]+")
+_WORD = re.compile(r"[A-Za-z0-9]+")
+_CAMEL_GAP = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 TABLE_ID = re.compile(r"^[a-z0-9][a-z0-9_]{0,62}(\.[a-z0-9][a-z0-9_]{0,62})?$")
 COLUMN_PART = re.compile(r"^[a-z0-9][a-z0-9_]{0,62}$")
 
@@ -30,6 +32,13 @@ COLUMN_PART = re.compile(r"^[a-z0-9][a-z0-9_]{0,62}$")
 def part(name: str) -> str:
     """One name as an ID part: lower case, other characters as ``_``, never empty."""
     return _RUN.sub("_", name.lower()).strip("_") or "x"
+
+
+def words(name: str) -> str:
+    """A name such as ``ClosedAt`` or ``deal_item`` as words (``Closed At``): the inferred label
+    the pack and the ontology both use when a person has written none."""
+    found = _WORD.findall(_CAMEL_GAP.sub(" ", name))
+    return " ".join(found) if found else " ".join(name.split())
 
 
 def default_table_id(full_name: str) -> str:

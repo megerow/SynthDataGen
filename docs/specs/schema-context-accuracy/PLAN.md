@@ -18,7 +18,7 @@ Approved (owner, 2026-12-18)
         and uniqueness
       - `id` on `TableDoc`, `ColumnDoc` and `LinkDoc`
       Tests in `tests/test_workspace.py`, `tests/test_config.py` and a new `tests/test_docs_ids.py`.
-- [ ] 4. Pack v2 (`docs/llm_context.py`):
+- [x] 4. Pack v2 (`docs/llm_context.py`):
       - new Markdown comments, generation comments optional, glossary with columns
       - JSON v2 fields, including `id`, `status` and `origin`
       - updated `LLM_CONTEXT_SCHEMA`, and a regenerated `schema/llm-context.schema.json`
