@@ -38,6 +38,7 @@
         "additionalProperties": false,
         "required": [
           "id",
+          "concept",
           "name",
           "label",
           "description",
@@ -51,6 +52,10 @@
         "properties": {
           "id": {
             "type": "string"
+          },
+          "concept": {
+            "type": "string",
+            "description": "The IRI of this item in the draft ontology built with the same base IRI; empty for a key column."
           },
           "name": {
             "type": "string"
@@ -117,6 +122,7 @@
               "additionalProperties": false,
               "required": [
                 "id",
+                "concept",
                 "name",
                 "type",
                 "nullable",
@@ -135,6 +141,10 @@
               "properties": {
                 "id": {
                   "type": "string"
+                },
+                "concept": {
+                  "type": "string",
+                  "description": "The IRI of this item in the draft ontology built with the same base IRI; empty for a key column."
                 },
                 "name": {
                   "type": "string"

@@ -264,6 +264,12 @@ def build_config_schema() -> dict:
                                             "Without it the ID is made from the name."),
                             "examples": ["pb.company"],
                         },
+                        "reviewed": {
+                            "type": "boolean",
+                            "description": ("A person checked this table's concept, label, "
+                                            "definition and links. Counts in documentation "
+                                            "exports once an owner adopts the settings."),
+                        },
                         "exclude_columns": {
                             "type": "array", "items": {"type": "string"},
                             "description": ("Columns of this table to leave out of the project: "

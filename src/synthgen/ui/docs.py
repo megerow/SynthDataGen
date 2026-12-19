@@ -129,7 +129,7 @@ def overview(schema: Schema, data: dict, project: str, chosen: list[str], *,
              adopted: dict | None = None, source_id: str = "") -> dict[str, Any]:
     """The JSON the Documentation tab shows."""
     d = build_dictionary(schema, data, tables=chosen, adopted=adopted)
-    turtle = build_ontology(d, project=project)
+    turtle = build_ontology(d, project=project, source_id=source_id)
     pack = to_llm_markdown(d, project=project, source_id=source_id)
     too_many = len(chosen) > MAX_ENTITIES
     return {
@@ -194,7 +194,7 @@ def make_file(fmt: str, schema: Schema, data: dict, project: str, chosen: list[s
         body = to_html(d, svg, title=title, css_href=css_href)
     elif fmt == "ttl":
         try:
-            body = build_ontology(d, project=project)
+            body = build_ontology(d, project=project, source_id=source_id)
         except OntologyError as exc:
             raise DocsError(str(exc)) from None
     else:

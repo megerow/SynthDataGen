@@ -23,7 +23,7 @@ Approved (owner, 2026-12-18)
       - JSON v2 fields, including `id`, `status` and `origin`
       - updated `LLM_CONTEXT_SCHEMA`, and a regenerated `schema/llm-context.schema.json`
       Tests in `tests/test_docs_llm_context.py`.
-- [ ] 5. Ontology:
+- [x] 5. Ontology:
       - IRIs and `dcterms:identifier` made from IDs
       - the pack's `concept` matches the ontology's IRIs
       - CHECK value lists as a draft `skos:ConceptScheme` / `owl:oneOf`

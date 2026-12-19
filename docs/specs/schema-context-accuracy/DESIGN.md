@@ -293,9 +293,11 @@ leak checks move here from `ui/docs.py`, which becomes a thin wrapper, so the we
 - **What changes in the Turtle:**
   - A reviewed table's class and its datatype and object properties drop the `draft` note and get
     `sdg:status "reviewed"`. Everything else gets `sdg:status "draft"` as well as the existing note.
-  - Every `rdfs:label` and `skos:definition` gets `sdg:origin "person"` (written in the config) or
-    `"inferred"` (made from names). It is stated with RDF reification, to keep the standard annotation
-    properties plain.
+  - Each item states who wrote its label and definition: `sdg:labelOrigin "person"` (written in
+    the config) or `"inferred"` (made from the name), and `sdg:definitionOrigin "person"` when it
+    has a definition (`rdfs:comment`, as before). As built (task 5): plain annotation properties on
+    the item rather than RDF reification, which would double the file's size for no gain to a
+    reader; the standard annotation properties stay plain either way.
 - **Vocabulary:** `sdg:` is a small fixed vocabulary, `https://synthdatagen.invalid/vocab#`, under the
   reserved `.invalid` domain already used by the pack schema's `$id`. It is described in the contract
   page and declared in every Turtle file.

@@ -234,7 +234,18 @@ def test_the_pack_names_the_source_and_leaves_generation_out_unless_asked(client
 
 def test_a_reviewed_mark_in_a_draft_does_not_count_until_adopted(client):
     assert edit(client, [{"op": "set", "path": ["tables", "PB.Company", "reviewed"],
-                          "value": True}]).status_code in (200, 400)
+                          "value": True}]).status_code == 200
     reply = client.get(f"{BASE}/docs/download?config=config.yaml&format=llm-json")
     pack = json.loads(reply.content)
     assert all(t["status"] == "draft" for t in pack["tables"])
+
+
+def test_a_reviewed_mark_counts_once_the_draft_is_adopted(client, tmp_path):
+    assert edit(client, [{"op": "set", "path": ["tables", "PB.Company", "reviewed"],
+                          "value": True}]).status_code == 200
+    Workspace(tmp_path / "workspace").project("Pb").adopt_draft("alice", "config.yaml")
+    reply = client.get(f"{BASE}/docs/download?config=config.yaml&format=llm-json")
+    status = {t["name"]: t["status"] for t in json.loads(reply.content)["tables"]}
+    assert status["PB.Company"] == "reviewed" and status["PB.Deal"] == "draft"
+    turtle = client.get(f"{BASE}/docs/download?config=config.yaml&format=ttl").text
+    assert 'sdg:status "reviewed"' in turtle
