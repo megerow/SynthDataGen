@@ -6,6 +6,9 @@ Nothing here can change the DDL, the safety settings, or another user's files.
 
 from __future__ import annotations
 
+import datetime as dt
+import hashlib
+import json
 import os
 import tempfile
 from dataclasses import asdict
@@ -38,6 +41,7 @@ from synthgen.ui.security import REQUEST_DISPLAY_NAME, REQUEST_GROUPS, REQUEST_U
 from synthgen.workspace import Project, Workspace, WorkspaceError, current_user
 
 MAX_UPLOAD = 5 * 1024 * 1024
+DOCS_EXPORT_LOG = "docs-exports.log"     # each zip downloaded: source ID, sizes, hash, who, when
 PROVIDERS = ["azure_openai", "anthropic", "ollama"]
 
 
@@ -114,7 +118,37 @@ class Service:
             configs.append({"name": name, "has_draft": project.has_draft(self.user, name),
                             "presets": presets})
         return {"name": project.name, "description": project.manifest.get("description", ""),
-                "configs": configs}
+                "configs": configs, "source_id": project.source_id,
+                "source_id_set": project.source_id_is_set,
+                "last_docs_export": self._last_docs_export(project)}
+
+    @staticmethod
+    def _last_docs_export(project: Project) -> dict[str, Any] | None:
+        """The last documentation zip downloaded from the web app: its source ID and when."""
+        try:
+            lines = (project.path / DOCS_EXPORT_LOG).read_text(encoding="utf-8").splitlines()
+            record = json.loads(lines[-1]) if lines else None
+        except (OSError, ValueError):
+            return None
+        if not isinstance(record, dict):
+            return None
+        return {"source_id": record.get("source_id"), "utc": record.get("utc")}
+
+    def set_source_id(self, name: str, source_id: str) -> dict[str, Any]:
+        """Set the ID documentation exports name as their source. The reply warns when an export
+        was already downloaded under another ID: tools that loaded it see a new source."""
+        try:
+            project = self.workspace.set_source_id(name, source_id)
+        except WorkspaceError as exc:
+            raise UiError(str(exc), 404 if "no project" in str(exc).lower() else 400) from None
+        out = self.describe(project)
+        last = out["last_docs_export"]
+        out["warning"] = (
+            f"A documentation export was already downloaded with the source ID "
+            f"{last['source_id']!r}. A tool that loaded it will see this as a new source; load the "
+            "new export there and remove the old one." if last and last["source_id"]
+            and last["source_id"] != project.source_id else None)
+        return out
 
     def create_project(self, name: str, description: str, ddl_bytes: bytes) -> dict[str, Any]:
         if not ddl_bytes:
@@ -430,10 +464,16 @@ class Service:
                 names = ", ".join(sorted(p.name for p in inputs.problems))
                 raise UiError(f"fix or delete the example queries that are not valid ({names}) "
                               "before downloading for MCP")
-            return archive.build_archive(made), archive.MEDIA, \
-                archive.archive_name(inputs.source_id)
+            data = archive.build_archive(made)
         except docs_export.DocsError as exc:
             raise UiError(str(exc)) from None
+        record = {"source_id": inputs.source_id, "config": config, "entries": len(made.files),
+                  "bytes": len(data), "manifest_sha256": hashlib.sha256(
+                      made.files["manifest.json"]).hexdigest(),
+                  "by": self.user, "utc": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
+        with (project.path / DOCS_EXPORT_LOG).open("a", encoding="utf-8", newline="\n") as log:
+            log.write(json.dumps(record) + "\n")
+        return data, archive.MEDIA, archive.archive_name(inputs.source_id)
 
     def add_link(self, name: str, config: str, entry: Any) -> dict[str, Any]:
         """Declare a parent/child link and set its child columns to ``foreign_key`` with no nulls,

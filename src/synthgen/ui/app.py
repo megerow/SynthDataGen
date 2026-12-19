@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from synthgen import __version__
 from synthgen.audit import ENV_IMAGE_VERSION
@@ -55,6 +55,10 @@ class TextBody(BaseModel):
 
 class DescriptionBody(BaseModel):
     description: str
+
+
+class SourceIdBody(BaseModel):
+    source_id: str = Field(..., max_length=80)
 
 
 class DeleteBody(BaseModel):
@@ -146,6 +150,11 @@ def create_app(workspace_root: Path | None = None, *, port: int = 8765,
     @app.put("/api/projects/{name}/description")
     def set_description(name: str, body: DescriptionBody) -> dict[str, Any]:
         return service.set_description(name, body.description)
+
+    @app.put("/api/projects/{name}/source-id")
+    def set_source_id(name: str, body: SourceIdBody) -> dict[str, Any]:
+        """The ID documentation exports name as their source (see Service.set_source_id)."""
+        return service.set_source_id(name, body.source_id)
 
     @app.get("/api/projects/{name}/footprint")
     def footprint(name: str) -> dict[str, Any]:

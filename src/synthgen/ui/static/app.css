@@ -382,4 +382,5 @@ body.has-drawer .shell { margin-right: 420px; }
 .docs-facts dt { font-weight: 600; }
 .docs-facts dd { margin: 0; overflow-wrap: anywhere; }
 .docs-dialog-actions { display: flex; gap: .5rem; align-items: center; margin-top: .8rem; }
+.docs-sql { font-family: var(--bs-font-monospace); font-size: .85rem; }
 .docs-spacer { flex: 1; }

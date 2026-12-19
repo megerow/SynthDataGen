@@ -218,6 +218,11 @@ def _column_docs(table: Table, parents: dict[tuple[str, str], tuple[list[str], b
     return out
 
 
+def marked_reviewed(data: dict, table: Table) -> bool:
+    """Whether ``data`` (a draft or a shared config) marks the table reviewed."""
+    return _overlay(data, table).get("reviewed") is True
+
+
 def _reviewed(data: dict, adopted: dict | None, table: Table) -> bool:
     """Whether a table counts as reviewed: marked in ``data`` and, when the adopted settings are
     given (``data`` is a draft), marked there too. A mark only counts once an owner adopts it."""

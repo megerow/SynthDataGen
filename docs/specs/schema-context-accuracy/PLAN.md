@@ -62,7 +62,7 @@ Approved (owner, 2026-12-18)
       `ui/lists.py`: list, get, check, create, replace with `base_sha256`, delete to `.removed/`, and an
       audit log without text. Tests in a new `tests/test_ui_examples.py`: refusals write nothing, 409 on a
       stale sha, the log holds no text, invalid saved pairs are shown with their problem.
-- [ ] 10. Documentation tab and project settings:
+- [x] 10. Documentation tab and project settings:
       - the Example queries panel (table, Add / Edit / Delete, dialog with Check and Save, fictional box,
         confirm on delete)
       - the pack's generation-comments option, and the coverage shown

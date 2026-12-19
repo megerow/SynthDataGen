@@ -193,6 +193,86 @@ def check_print_page(port: int) -> list[str]:
     return problems
 
 
+QUERY_DIALOG = "dialog[aria-labelledby=\"docs-q-title\"]"
+
+
+def fetch_json(cdp: Cdp, path: str):
+    """GET ``path`` from the app inside the page and return the JSON."""
+    expression = f"fetch({json.dumps(path)}).then((r) => r.json())"
+    return cdp.call("Runtime.evaluate", expression=expression,
+                    awaitPromise=True, returnByValue=True).get("result", {}).get("value")
+
+
+def in_query_dialog(cdp: Cdp, label: str) -> None:
+    """Click a button of the example-query dialog."""
+    js(cdp, f"[...document.querySelectorAll('{QUERY_DIALOG} button')]"
+            f".find((b) => b.textContent === {json.dumps(label)}).click()")
+
+
+def use_queries(cdp: Cdp) -> list[str]:
+    """Add an example query (Check, then Save), see a refusal, and delete one."""
+    problems = []
+    if not click(cdp, "Add an example query"):
+        return ["there is no 'Add an example query' button"]
+    wait_for(cdp, f"document.querySelector('{QUERY_DIALOG}').open", "the example-query dialog")
+    set_field(cdp, "#docs-q-name", "deals_per_company")
+    set_field(cdp, "#docs-q-question", "How many deals does each company have?")
+    set_field(cdp, "#docs-q-sql",
+              "SELECT CompanyID, COUNT(*) AS deals FROM PB.Deal GROUP BY CompanyID")
+    in_query_dialog(cdp, "Check")
+    wait_for(cdp, "/passes every check/.test("
+                  f"document.querySelector('{QUERY_DIALOG}').textContent)",
+             "the pair to pass Check")
+    in_query_dialog(cdp, "Save")                     # the fictional box is not ticked yet
+    wait_for(cdp, f"/fictional/.test(document.querySelector('{QUERY_DIALOG} .docs-dialog-error')"
+                  ".textContent)", "a save without the fictional box to be refused")
+    js(cdp, "document.querySelector('#docs-q-fictional').click()")
+    in_query_dialog(cdp, "Save")
+    wait_for(cdp, f"!document.querySelector('{QUERY_DIALOG}').open", "the pair to be saved")
+    pairs = (fetch_json(cdp, "/api/projects/Sample/queries") or {}).get("pairs", [])
+    if [p["name"] for p in pairs] != ["deals_per_company"] or pairs[0]["problem"]:
+        problems.append(f"the saved pair is not listed as used ({pairs})")
+    wait_for(cdp, "!!document.querySelector('button[aria-label=\"Delete deals_per_company\"]')",
+             "the pair in the table")
+    js(cdp, "window.confirm = () => true")
+    js(cdp, "document.querySelector('button[aria-label=\"Delete deals_per_company\"]').click()")
+    wait_for(cdp, "/No example queries yet/.test(document.body.textContent)",
+             "the pair to be deleted")
+    return problems
+
+
+def mark_and_download(cdp: Cdp, folder: Path) -> list[str]:
+    """Mark a table reviewed (it waits for adoption), then save the export for MCP."""
+    import zipfile
+
+    problems = []
+    if not click(cdp, "Mark reviewed"):
+        return ["there is no 'Mark reviewed' button"]
+    wait_for(cdp, "/marked reviewed, not yet adopted/.test(document.body.textContent)",
+             "the table to show its reviewed mark")
+    if not click(cdp, "Download for MCP"):
+        return [*problems, "there is no 'Download for MCP' button"]
+    for _ in range(100):
+        found = sorted(folder.glob("*.sdgdocs.zip"))
+        if found and not list(folder.glob("*.crdownload")):
+            break
+        time.sleep(0.2)
+    else:
+        return [*problems, "the browser did not save the .sdgdocs.zip"]
+    if found[0].name != "sample.sdgdocs.zip":
+        problems.append(f"the zip is named {found[0].name}, not sample.sdgdocs.zip")
+    with zipfile.ZipFile(found[0]) as zf:
+        manifest = json.loads(zf.read("manifest.json"))
+        if manifest.get("kind") != "synthgen-docs-export" or \
+                "pack/schema-context.json" not in zf.namelist():
+            problems.append("the zip is not a documentation export")
+        pack = json.loads(zf.read("pack/schema-context.json"))
+        company = next((x for x in pack["tables"] if x["name"] == "PB.Company"), {})
+        if company.get("status") != "draft":
+            problems.append("a reviewed mark not yet adopted shows as reviewed in the export")
+    return problems
+
+
 def run(browser: str, screenshot: str | None = None) -> list[str]:
     """Start the app and the browser; return the problems found (empty when all is well)."""
     import uvicorn
@@ -241,6 +321,8 @@ def run(browser: str, screenshot: str | None = None) -> list[str]:
             cdp.call("Page.navigate", url=f"http://127.0.0.1:{port}/#/p/Sample/docs")
             describe_company(cdp)
             problems = edit_columns(cdp, screenshot)
+            problems += use_queries(cdp)
+            problems += mark_and_download(cdp, folder)
             if not click(cdp, "Web page"):
                 return ["there is no 'Web page' button"]
             problems += check_saved_page(folder)
@@ -276,7 +358,8 @@ def main() -> int:
     for problem in problems:
         print(f"FAILED: {problem}")
     if not problems:
-        print(f"passed: description saved, web page and print page checked ({Path(browser).name})")
+        print("passed: description saved, example query added and deleted, review mark, export for "
+              f"MCP, web page and print page checked ({Path(browser).name})")
     return 1 if problems else 0
 
 

@@ -57,6 +57,39 @@ function descriptionLine(name, text, onSaved) {
   return box;
 }
 
+// The source ID: how documentation exports (the .sdgdocs.zip for MCP) name this project. A tool
+// that loaded an export keeps its items under this ID, so changing it later makes a new source.
+function sourceIdPanel(name, project) {
+  const box = h('div', { class: 'panel' });
+  const errors = h('div', { 'aria-live': 'polite' });
+  const input = h('input', { type: 'text', id: 'source-id', maxlength: 63, autocomplete: 'off',
+    pattern: '[a-z][a-z0-9-]{2,62}', value: project.source_id || '' });
+  const save = h('button', { class: 'button secondary' }, 'Save source ID');
+  const last = project.last_docs_export;
+  save.addEventListener('click', async () => {
+    const wanted = input.value.trim();
+    if (wanted === project.source_id) { clear(errors, notice('info', 'That is already the source ID.')); return; }
+    if (last && last.source_id && last.source_id !== wanted
+        && !confirm(`A documentation export was already downloaded as ${last.source_id}. A tool that loaded it `
+          + 'will see the new ID as a different source. Change it anyway?')) return;
+    const done = await busy(save, errors, () => api(`/api/projects/${encodeURIComponent(name)}/source-id`,
+      { method: 'PUT', json: { source_id: wanted } }));
+    if (!done) return;
+    project.source_id = done.source_id;
+    project.source_id_set = done.source_id_set;
+    clear(errors, notice(done.warning ? 'warn' : 'info', done.warning || `Saved. Exports are now named ${done.source_id}.sdgdocs.zip.`));
+  });
+  box.append(h('h3', {}, 'Source ID for documentation exports'),
+    h('p', { class: 'muted' }, 'An MCP server or other tool that loads this project’s documentation export keeps it under this ID. ',
+      'Use 3 to 63 lower-case letters, digits and “-”, starting with a letter. ',
+      project.source_id_set ? '' : 'This one is made from the project name until you save one. ',
+      'Change it only before the first export: a tool sees a new ID as a new source.'),
+    h('div', { class: 'inline' }, h('label', { for: 'source-id' }, 'Source ID '), input, save),
+    last && last.source_id ? h('p', { class: 'muted small' }, `Last downloaded for MCP as ${last.source_id} (${last.utc}).`) : null,
+    errors);
+  return box;
+}
+
 // Export: one zip with the project's definition (never drafts, runs or denylist files).
 function exportPanel(name) {
   const enc = encodeURIComponent;
@@ -183,7 +216,7 @@ export async function projectScreen(root, name, tab, sub) {
             h('li', {}, go('preview', 'Preview'), ': look at a small sample, check it, and download it as Excel.'),
             h('li', {}, go('run', 'Run'), ': create the full set as Excel or CSV files, or load a database.'))),
         await suggestionsPanel(name, mem.config, !!mem.shared.previewId),
-        reportView(report), exportPanel(name), deletePanel(name));
+        reportView(report), sourceIdPanel(name, project), exportPanel(name), deletePanel(name));
     } else {
       await screens[tab](content, ctx);
     }

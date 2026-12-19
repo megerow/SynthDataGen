@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import asdict
 from typing import Any
 
-from synthgen.docs.dictionary import build_dictionary
+from synthgen.docs.dictionary import build_dictionary, marked_reviewed
 from synthgen.docs.examples import Example
 from synthgen.docs.export import (  # noqa: F401  (the tab's server side, re-exported)
     FORMATS,
@@ -34,7 +34,11 @@ def overview(schema: Schema, data: dict, project: str, chosen: list[str], *,
     turtle = build_ontology(d, project=project, source_id=source_id)
     pack = to_llm_markdown(d, project=project, source_id=source_id, examples=examples)
     too_many = len(chosen) > MAX_ENTITIES
+    wanted = set(chosen)
+    marked = sorted(t.full_name for t in schema.tables.values()
+                    if t.full_name in wanted and marked_reviewed(data, t))
     return {
+        "source_id": source_id, "examples": len(examples), "marked_reviewed": marked,
         "dictionary": asdict(d), "coverage": coverage(d), "ontology": turtle,
         "pack_size": estimate_size(pack),
         "pack_json_size": estimate_size(to_llm_json(d, project=project, source_id=source_id,

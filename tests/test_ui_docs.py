@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import zipfile
 
 import openpyxl
 import pytest
@@ -267,3 +268,69 @@ def test_example_queries_in_the_project_reach_the_pack_in_scope(client, tmp_path
     scoped = json.loads(client.get(
         f"{BASE}/docs/download?config=config.yaml&format=llm-json&schema=HR").content)
     assert scoped["examples"] == []
+
+
+# --- review marks, source ID, the export for MCP, and the new screens -----------------------------
+
+def test_a_review_mark_waits_for_adoption_and_is_listed(client):
+    edit(client, [{"op": "set", "path": ["tables", "PB.Company", "reviewed"], "value": True}])
+    body = docs(client).json()
+    assert body["marked_reviewed"] == ["PB.Company"]
+    company = next(t for t in body["dictionary"]["tables"] if t["name"] == "PB.Company")
+    assert company["reviewed"] is False                  # only in alice's draft so far
+    assert body["source_id"] == "pb-project" and body["examples"] == 0
+
+
+def test_the_source_id_can_be_set_and_warns_after_an_export(client, tmp_path):
+    project = client.get(BASE).json()
+    assert project["source_id"] == "pb-project" and project["source_id_set"] is False
+    assert project["last_docs_export"] is None
+    reply = client.put(f"{BASE}/source-id", json={"source_id": "pitchbook-demo"})
+    assert reply.status_code == 200 and reply.json()["warning"] is None
+    assert reply.json()["source_id"] == "pitchbook-demo" and reply.json()["source_id_set"]
+    assert client.put(f"{BASE}/source-id", json={"source_id": "Bad ID"}).status_code == 400
+    zipped = client.get(f"{BASE}/docs/archive?config=config.yaml")
+    assert 'filename="pitchbook-demo.sdgdocs.zip"' in zipped.headers["content-disposition"]
+    last = client.get(BASE).json()["last_docs_export"]
+    assert last["source_id"] == "pitchbook-demo" and last["utc"]
+    log = (Workspace(tmp_path / "workspace").project("Pb").path / "docs-exports.log").read_text()
+    record = json.loads(log.splitlines()[-1])
+    assert set(record) == {"source_id", "config", "entries", "bytes", "manifest_sha256", "by",
+                           "utc"}
+    moved = client.put(f"{BASE}/source-id", json={"source_id": "pitchbook-two"}).json()
+    assert "pitchbook-demo" in moved["warning"] and "new source" in moved["warning"]
+
+
+def test_a_source_id_another_project_uses_is_refused(client):
+    client.post("/api/projects", data={"name": "Other", "description": "d"},
+                files={"ddl": ("schema.sql", io.BytesIO(DDL.encode()), "text/plain")})
+    client.put("/api/projects/Other/source-id", json={"source_id": "taken-id"})
+    reply = client.put(f"{BASE}/source-id", json={"source_id": "taken-id"})
+    assert reply.status_code == 400 and "already uses" in reply.json()["error"]
+
+
+def test_generation_comments_follow_the_option(client):
+    edit(client, [{"op": "set", "path": ["tables", "PB.Company", "columns", "VC Name"],
+                   "value": {"generator": "company_name"}}])
+    plain = client.get(f"{BASE}/docs/download?config=config.yaml&format=llm-md").text
+    told = client.get(f"{BASE}/docs/download?config=config.yaml&format=llm-md&generation=true").text
+    assert "generated as" not in plain and "generated as company_name" in told
+    zipped = zipfile.ZipFile(io.BytesIO(client.get(
+        f"{BASE}/docs/archive?config=config.yaml&generation=true").content))
+    assert "generated as company_name" in zipped.read("pack/schema-context.md").decode()
+
+
+def test_the_documentation_page_has_the_new_controls(tmp_path):
+    with make_client(tmp_path, "alice") as client:
+        docs_js = client.get("/static/docs.js").text
+        queries_js = client.get("/static/queries.js").text
+        project_js = client.get("/static/project.js").text
+    for needle in ("'Mark reviewed'", "'Download for MCP'", "/archive?", "generation",
+                   "marked reviewed, not yet adopted", "queriesPanel(ctx"):
+        assert needle in docs_js, needle
+    for needle in ("'Add an example query'", "'Check'", "'Save'", "docs-q-fictional",
+                   "confirm(`Delete", "base_sha256", "method: 'PUT'", "method: 'DELETE'"):
+        assert needle in queries_js, needle
+    assert "/source-id" in project_js and "Source ID" in project_js
+    for script in (docs_js, queries_js, project_js):
+        assert "innerHTML" not in script and "eval(" not in script
