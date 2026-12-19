@@ -12,7 +12,7 @@ import re
 from dataclasses import asdict
 from typing import Any
 
-from synthgen.docs.dictionary import Dictionary, build_dictionary
+from synthgen.docs.dictionary import Dictionary, allowed_text, build_dictionary
 from synthgen.docs.llm_context import estimate_size, to_llm_json, to_llm_markdown
 from synthgen.docs.ontology import OntologyError, build_ontology
 from synthgen.docs.render import to_csv, to_html, to_markdown, to_xlsx
@@ -92,6 +92,19 @@ def check_descriptions(data: Any, settings: SafetySettings) -> None:
                         "Use fictional wording only; reword and try again.")
 
 
+def fact_leaks(d: Dictionary, settings: SafetySettings) -> list[str]:
+    """Where text the DDL states (CHECK values and predicates) matches the leak check."""
+    found = []
+    for table in d.tables:
+        for check in table.checks:
+            if settings.find(check):
+                found.append(f"a CHECK on {table.name}")
+        for col in table.columns:
+            if col.allowed_values and settings.find(allowed_text(col)):
+                found.append(f"the allowed values of {table.name}.{col.name}")
+    return found
+
+
 def _slug(text: str) -> str:
     """Return ``text`` as a short lower-case ASCII word usable in a file name."""
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:60] or "project"
@@ -158,6 +171,10 @@ def make_file(fmt: str, schema: Schema, data: dict, project: str, chosen: list[s
         raise DocsError("the stylesheet address is not allowed")
     check_descriptions(data, settings)
     d = build_dictionary(schema, data, tables=chosen)
+    leaks = fact_leaks(d, settings)
+    if leaks:
+        raise DocsError(f"{leaks[0]} matches the blocked-terms list or looks like a real "
+                        "identifier, so nothing was made; check the DDL")
     title = f"{project} data model" if project else "Data model"
     if fmt == "md":
         erd = "" if len(chosen) > MAX_ENTITIES else build_erd(schema, tables=chosen)

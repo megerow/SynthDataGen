@@ -1,10 +1,12 @@
 """The data dictionary: one plain object that every output (Markdown, CSV, XLSX, HTML, the LLM
 pack and the ontology) is made from.
 
-It holds names, types, keys, links, a short summary of how each column is generated, and the
-descriptions people wrote. The summary lists setting *names and numbers* only: the values of a
-``choice``, ``listed`` or ``constant`` column, and sample or template text, are never copied
-(a choice shows "3 values"). The result is deterministic: tables sorted, columns in DDL order.
+It holds names, types, keys, links, a short summary of how each column is generated, the
+descriptions people wrote, and facts the DDL states: the values a CHECK constraint allows, other
+CHECK predicates, and unique columns. The summary lists setting *names and numbers* only: the
+values of a ``choice``, ``listed`` or ``constant`` column, and sample or template text, are never
+copied (a choice shows "3 values"). Allowed values come from the DDL's CHECK constraints only,
+never from config. The result is deterministic: tables sorted, columns in DDL order.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
+from synthgen.checks import allowed_values
 from synthgen.erd import links_between
 from synthgen.schema.model import Column, Schema, Table
 
@@ -23,6 +26,10 @@ _SHOWN = ("min", "max", "scale", "start", "end", "step", "null_rate", "true_prob
           "max_days", "not_after", "domain", "extension", "function", "table", "fk", "pattern")
 # Settings that hold a list of values: only how many are shown.
 _COUNTED = ("values", "extensions", "samples")
+# Settings that bound a column's values: shown as its range.
+_RANGE = ("min", "max", "start", "end")
+MAX_ALLOWED_VALUES = 50          # values listed for one column
+MAX_VALUE_CHARS = 120            # a longer value is left out: a cut literal would be wrong
 
 
 @dataclass(frozen=True)
@@ -39,6 +46,10 @@ class ColumnDoc:
     settings: dict[str, str] = field(default_factory=dict)
     description: str = ""
     label: str = ""
+    allowed_values: list[Any] = field(default_factory=list)   # from the DDL's CHECK, never config
+    values_truncated: bool = False                       # some allowed values were left out
+    unique: bool = False                                 # a single-column UNIQUE constraint
+    range: dict[str, str] = field(default_factory=dict)  # min/max/start/end of its generator
 
 
 @dataclass(frozen=True)
@@ -49,6 +60,8 @@ class TableDoc:
     primary_key: tuple[str, ...] = ()
     description: str = ""
     label: str = ""
+    checks: list[str] = field(default_factory=list)      # CHECK predicates that list no values
+    approx_rows: int | None = None                       # the config's volume for the table
 
 
 @dataclass(frozen=True)
@@ -118,6 +131,60 @@ def _generator_summary(entry: Any) -> tuple[str, dict[str, str]]:
     return name, settings
 
 
+def sql_literal(value: Any) -> str:
+    """A value as a T-SQL literal: numbers bare, text in single quotes with quotes doubled."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return "'" + " ".join(str(value).split()).replace("'", "''") + "'"
+
+
+def allowed_text(col: ColumnDoc) -> str:
+    """A column's allowed values as one line of SQL literals, or '' when the DDL lists none."""
+    if not col.allowed_values:
+        return ""
+    text = ", ".join(sql_literal(v) for v in col.allowed_values)
+    return text + (", ... (more in the DDL)" if col.values_truncated else "")
+
+
+def _allowed(table: Table, column: str) -> tuple[list[Any], bool]:
+    """The values a CHECK constraint lists for ``column``, capped, and whether any were left out."""
+    for check in table.checks:
+        values = allowed_values(check.expression, column)
+        if values:
+            kept = [v for v in values if len(str(v)) <= MAX_VALUE_CHARS]
+            return kept[:MAX_ALLOWED_VALUES], len(kept) != len(values) or \
+                len(kept) > MAX_ALLOWED_VALUES
+    return [], False
+
+
+def _other_checks(table: Table) -> list[str]:
+    """CHECK predicates that list no values for one of the table's columns, each on one line."""
+    out = []
+    for check in table.checks:
+        if any(allowed_values(check.expression, col.name) for col in table.columns):
+            continue
+        out.append(" ".join(check.expression.split()))
+    return out
+
+
+def _unique_columns(table: Table) -> set[str]:
+    """Lower-case names of columns that a single-column UNIQUE constraint covers."""
+    return {u.columns[0].lower() for u in table.uniques if len(u.columns) == 1}
+
+
+def _approx_rows(data: dict, table: Table, overlay: dict) -> int | None:
+    """The table's row count from the config: fixed rows, its volume, or the default volume."""
+    rows = overlay.get("rows")
+    if isinstance(rows, list) and rows:
+        return len(rows)
+    volumes = _mapping(_mapping(data).get("volumes"))
+    for value in (*(volumes.get(k) for k in (table.full_name, table.name)),
+                  _mapping(data).get("default_volume")):
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+            return value
+    return None
+
+
 def _column_docs(table: Table, parents: dict[tuple[str, str], tuple[list[str], bool]],
                  overlay: dict) -> list[ColumnDoc]:
     """Build the ColumnDoc rows of ``table`` from its overlay and the link lookup
@@ -126,16 +193,21 @@ def _column_docs(table: Table, parents: dict[tuple[str, str], tuple[list[str], b
     columns = _mapping(overlay.get("columns"))
     docs = _mapping(overlay.get("column_docs"))
     pk = {c.lower() for c in table.primary_key}
+    unique = _unique_columns(table)
     out = []
     for col in table.columns:
         generator, settings = _generator_summary(columns.get(col.name))
         links, declared = parents.get((table.full_name, col.name.lower()), ([], False))
         note = _mapping(docs.get(col.name))
+        values, truncated = _allowed(table, col.name)
         out.append(ColumnDoc(
             name=col.name, data_type=_data_type(col), nullable=col.nullable,
             primary_key=col.name.lower() in pk, identity=col.identity, links_to=links,
             link_declared=declared, generator=generator, settings=settings,
-            description=_text(note.get("description")), label=_text(note.get("label"))))
+            description=_text(note.get("description")), label=_text(note.get("label")),
+            allowed_values=values, values_truncated=truncated,
+            unique=col.name.lower() in unique and col.name.lower() not in pk,
+            range={k: settings[k] for k in _RANGE if k in settings}))
     return out
 
 
@@ -161,5 +233,6 @@ def build_dictionary(schema: Schema, data: dict, *, tables: Iterable[str] | None
         out.append(TableDoc(
             name=table.full_name, columns=_column_docs(table, parents, overlay),
             primary_key=table.primary_key, description=_text(overlay.get("description")),
-            label=_text(overlay.get("label"))))
+            label=_text(overlay.get("label")), checks=_other_checks(table),
+            approx_rows=_approx_rows(data, table, overlay)))
     return Dictionary(out, link_docs)

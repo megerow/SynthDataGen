@@ -8,7 +8,7 @@ Approved (owner, 2026-12-18)
 ## Tasks
 - [x] 1. Spec: this DESIGN and PLAN. In `data-docs/DESIGN.md`, change the "no values" wording so that config
       choice values and list files stay out and DDL CHECK values are included. Owner sets Status `Approved`.
-- [ ] 2. Test first (`tests/test_docs_dictionary.py`), then build: `ColumnDoc.allowed_values` /
+- [x] 2. Test first (`tests/test_docs_dictionary.py`), then build: `ColumnDoc.allowed_values` /
       `values_truncated` / `unique` / `range` and `TableDoc.checks` / `approx_rows`. Test the caps, and test
       that config choice values never appear.
 - [ ] 3. Source identity and stable IDs:

@@ -110,3 +110,84 @@ def test_bad_config_shapes_are_ignored_not_raised():
 
 def test_output_is_deterministic():
     assert make() == make()
+
+
+# --- schema-context-accuracy: CHECK values, checks, unique, range, approximate rows -------------
+
+CHECKED_DDL = """
+CREATE TABLE dbo.Account (
+    AccountID INT NOT NULL PRIMARY KEY,
+    Code VARCHAR(12) NOT NULL UNIQUE,
+    Status VARCHAR(20) NOT NULL CHECK (Status IN ('active', 'inactive', 'archived')),
+    Tier INT NULL,
+    OpenedOn DATE NOT NULL, ClosedOn DATE NULL, Rate DECIMAL(9,2) NOT NULL,
+    CONSTRAINT ck_tier CHECK (Tier = 1 OR Tier = 2 OR Tier IS NULL),
+    CONSTRAINT ck_dates CHECK (ClosedOn IS NULL OR ClosedOn >= OpenedOn),
+    CONSTRAINT ck_rate CHECK (Rate > 0));
+"""
+
+
+def make_checked(data=None, ddl=CHECKED_DDL):
+    return build_dictionary(parse_ddl(ddl), data or {})
+
+
+def test_allowed_values_come_from_ddl_check_constraints():
+    d = make_checked()
+    assert column(d, "Account", "Status").allowed_values == ["active", "inactive", "archived"]
+    assert column(d, "Account", "Tier").allowed_values == [1, 2]
+    assert column(d, "Account", "Rate").allowed_values == []
+    assert column(d, "Account", "Status").values_truncated is False
+
+
+def test_checks_that_are_not_value_lists_are_kept_as_text():
+    checks = table(make_checked(), "Account").checks
+    assert any("ClosedOn" in c and "OpenedOn" in c for c in checks)
+    assert any("Rate > 0" in c for c in checks)
+    assert not any("Status" in c or "Tier" in c for c in checks)
+    assert all("\n" not in c for c in checks)
+
+
+def test_allowed_values_are_capped():
+    many = ", ".join(f"'v{i}'" for i in range(80))
+    long = "'" + "x" * 200 + "'"
+    ddl = (f"CREATE TABLE dbo.T (ID INT NOT NULL PRIMARY KEY, "
+           f"A VARCHAR(250) NULL CHECK (A IN ({many})), "
+           f"B VARCHAR(250) NULL CHECK (B IN ('ok', {long})));")
+    d = make_checked(ddl=ddl)
+    a, b = column(d, "T", "A"), column(d, "T", "B")
+    assert len(a.allowed_values) == 50 and a.values_truncated is True
+    assert b.allowed_values == ["ok"] and b.values_truncated is True
+
+
+def test_unique_columns_are_marked():
+    d = make_checked()
+    assert column(d, "Account", "Code").unique is True
+    assert column(d, "Account", "Status").unique is False
+
+
+def test_range_comes_from_generator_numbers_only():
+    data = {"tables": {"Account": {"columns": {
+        "Rate": {"generator": "decimal_range", "min": 10, "max": 450, "null_rate": 0.1},
+        "OpenedOn": {"generator": "date_range", "start": "2005-01-01", "end": "2024-12-31"}}}}}
+    d = make_checked(data)
+    assert column(d, "Account", "Rate").range == {"min": "10", "max": "450"}
+    assert column(d, "Account", "OpenedOn").range == {"start": "2005-01-01",
+                                                          "end": "2024-12-31"}
+    assert column(d, "Account", "Code").range == {}
+
+
+def test_approximate_rows_come_from_volumes():
+    assert table(make_checked({"volumes": {"Account": 250}}), "Account").approx_rows == 250
+    assert table(make_checked({"volumes": {"Account": 7}}), "Account").approx_rows == 7
+    assert table(make_checked({"default_volume": 40}), "Account").approx_rows == 40
+    assert table(make_checked(), "Account").approx_rows is None
+    assert table(make_checked({"volumes": {"Account": "lots"}}),
+                 "Account").approx_rows is None
+
+
+def test_config_choice_values_never_become_allowed_values():
+    data = {"tables": {"Account": {"columns": {
+        "Code": {"generator": "choice", "values": ["CFG-ONLY-1", "CFG-ONLY-2"]}}}}}
+    d = make_checked(data)
+    assert column(d, "Account", "Code").allowed_values == []
+    assert "CFG-ONLY" not in repr(d)

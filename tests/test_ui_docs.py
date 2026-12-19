@@ -193,3 +193,31 @@ def test_the_documentation_page_has_the_column_dialog_and_roomy_table_fields(tmp
                    "Table label", "h('textarea'", "TEXT_MAX = 2000", "LABEL_MAX = 120"):
         assert needle in script, needle
     assert ".docs-dialog::backdrop" in css and ".docs-preview" in css
+
+
+LEAKY_DDL = """
+CREATE TABLE PB.Company (CompanyID INT NOT NULL PRIMARY KEY,
+    Contact VARCHAR(60) NULL CHECK (Contact IN ('none', 'jane.roe@realfirm.com')));
+"""
+
+
+@pytest.mark.parametrize("fmt", ["md", "csv", "xlsx", "html", "ttl", "llm-md", "llm-json"])
+def test_a_check_value_that_looks_real_blocks_every_format(tmp_path, fmt):
+    with make_client(tmp_path, "alice") as c:
+        c.post("/api/projects", data={"name": "Pb", "description": "d"},
+               files={"ddl": ("schema.sql", io.BytesIO(LEAKY_DDL.encode()), "text/plain")})
+        reply = c.get(f"{BASE}/docs/download?config=config.yaml&format={fmt}")
+    assert reply.status_code == 400
+    assert "allowed values of PB.Company.Contact" in reply.json()["error"]
+    assert "jane.roe" not in reply.json()["error"]
+
+
+def test_check_values_are_in_the_downloaded_dictionary(tmp_path):
+    ddl = ("CREATE TABLE PB.Company (CompanyID INT NOT NULL PRIMARY KEY, "
+           "Stage VARCHAR(10) NOT NULL CHECK (Stage IN ('seed', 'growth')));")
+    with make_client(tmp_path, "alice") as c:
+        c.post("/api/projects", data={"name": "Pb", "description": "d"},
+               files={"ddl": ("schema.sql", io.BytesIO(ddl.encode()), "text/plain")})
+        reply = c.get(f"{BASE}/docs/download?config=config.yaml&format=csv")
+    rows = list(csv.DictReader(io.StringIO(reply.content.decode("utf-8-sig"))))
+    assert next(r for r in rows if r["Column"] == "Stage")["Allowed values"] == "'seed', 'growth'"
