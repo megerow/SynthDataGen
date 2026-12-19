@@ -17,6 +17,7 @@ from synthgen.safety import load_safety
 from synthgen.ui.assist import register_assist_routes
 from synthgen.ui.bundle import register_bundle_routes
 from synthgen.ui.databases import register_database_routes
+from synthgen.ui.examples import register_example_routes
 from synthgen.ui.lists import register_list_routes
 from synthgen.ui.pools import register_pool_routes
 from synthgen.ui.preview import register_preview_routes
@@ -276,6 +277,7 @@ def create_app(workspace_root: Path | None = None, *, port: int = 8765,
     app.state.review = register_review_routes(app, service)
     app.state.samples = register_sample_routes(app, service)
     app.state.lists = register_list_routes(app, service)
+    app.state.examples = register_example_routes(app, service)
     register_bundle_routes(app, service)
     register_database_routes(app, service)
     app.state.assist = register_assist_routes(app, service, app.state.pools, runs)

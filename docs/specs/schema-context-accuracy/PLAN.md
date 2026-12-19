@@ -57,7 +57,7 @@ Approved (owner, 2026-12-18)
       and import is refused.
       Decision: the XLSX is made byte-identical (fixed zip times and document dates), so it stays in
       the zip. Record this in the export contract (task 12).
-- [ ] 9. Pair writer in `docs/examples.py`: build the header from fields and read it back into fields,
+- [x] 9. Pair writer in `docs/examples.py`: build the header from fields and read it back into fields,
       round-trip tested on every CashBot query. Then the `ui/examples.py` service and routes, following
       `ui/lists.py`: list, get, check, create, replace with `base_sha256`, delete to `.removed/`, and an
       audit log without text. Tests in a new `tests/test_ui_examples.py`: refusals write nothing, 409 on a

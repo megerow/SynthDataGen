@@ -99,6 +99,32 @@ def split(text: str) -> tuple[dict[str, str], str]:
     return fields, "\n".join(lines[body_start:]).strip()
 
 
+WRITE_ORDER = ("question", "dialect", "proc", "params", "columns", "note", "may_be_empty")
+EXTRA_KEYS = ("proc", "params", "columns", "may_be_empty")
+
+
+def render(fields: dict[str, str], sql: str) -> str:
+    """A pair's text from its fields and SQL: the header lines in a fixed order (an empty question,
+    dialect or note left out; an empty extra kept, as ``-- params:`` means "none"), then the
+    SQL, ending in a newline. ``split`` reads it back to the same fields and SQL.
+
+    Raises:
+        ExampleError: If a field is unknown, or the text would not read back the same (for
+            example, SQL that starts with a comment line that looks like a header line).
+    """
+    unknown = sorted(set(fields) - set(HEADER_KEYS))
+    if unknown:
+        raise ExampleError(f"unknown field(s): {', '.join(_safe(k) for k in unknown)}")
+    clean = {k: " ".join(str(fields[k]).split()) for k in WRITE_ORDER if k in fields}
+    clean = {k: v for k, v in clean.items() if v or k in EXTRA_KEYS}   # "params:" = none
+    body = sql.replace("\r\n", "\n").replace("\r", "\n").strip()
+    text = "".join(f"-- {k}: {v}\n" for k, v in clean.items()) + body + "\n"
+    if split(text) != (clean, body):
+        raise ExampleError("the SQL must not start with a comment line; put notes in the note "
+                           "field")
+    return text
+
+
 def _schema_names(schema: Schema) -> dict[str, str]:
     """Map every way a query may name a table (lower case) to the table's full name."""
     out: dict[str, str] = {}

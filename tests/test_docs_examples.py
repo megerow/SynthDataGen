@@ -1,5 +1,7 @@
 """Example queries: the header, the checks (read-only, parses, known tables, caps, leak), scope."""
 
+from pathlib import Path
+
 import pytest
 
 from synthgen.docs import examples
@@ -115,3 +117,30 @@ def test_the_legal_example_pairs_are_valid():
     found = load(example, load_config(example / "config.yaml").schema, load_safety())
     assert found.problems == [] and len(found.examples) == 3
     assert all(e.dialect == "tsql" for e in found.examples)
+
+
+# --- the writer --------------------------------------------------------------------------------
+
+ALL_PAIRS = sorted(Path(__file__).parent.parent.glob("examples/*/queries/*.sql"))
+
+
+@pytest.mark.parametrize("path", ALL_PAIRS, ids=lambda p: p.stem)
+def test_every_example_pair_is_written_back_byte_for_byte(path):
+    text = path.read_text(encoding="utf-8")
+    assert examples.render(*examples.split(text)) == text
+
+
+def test_the_writer_orders_fields_and_drops_empty_ones():
+    text = examples.render({"note": "  two\n words ", "dialect": "sqlite", "question": "Q?",
+                            "params": ""}, "SELECT 1\r\n")
+    assert text == "-- question: Q?\n-- dialect: sqlite\n-- params: \n-- note: two words\n" \
+                   "SELECT 1\n"
+    assert examples.render({"question": "Q?", "note": ""}, "SELECT 1") == \
+        "-- question: Q?\nSELECT 1\n"
+
+
+def test_the_writer_refuses_what_would_not_read_back():
+    with pytest.raises(examples.ExampleError, match="comment line"):
+        examples.render({"question": "Q?"}, "-- note: sneaky\nSELECT 1")
+    with pytest.raises(examples.ExampleError, match="unknown field"):
+        examples.render({"question": "Q?", "author": "x"}, "SELECT 1")
