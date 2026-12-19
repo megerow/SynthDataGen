@@ -406,6 +406,35 @@ class Service:
         except docs_files.DocsError as exc:
             raise UiError(str(exc)) from None
 
+    def docs_archive(self, name: str, config: str, *, schema_name: str | None = None,
+                     around: str | None = None, depth: int = 1,
+                     include_generation: bool = False) -> tuple[bytes, str, str]:
+        """The whole documentation export as one ``<source_id>.sdgdocs.zip``, for other tools:
+        (content, media type, file name). It is made from this user's draft when there is one,
+        exactly as `synthgen docs --zip` makes it from that file, so the bytes are the same.
+
+        Raises:
+            UiError: If an example query is not valid, or the scope or any file is refused.
+        """
+        from synthgen.docs import archive
+        from synthgen.docs import export as docs_export
+
+        project = self._project_config(name, config)
+        path = project.draft_path(self.user, config) if project.has_draft(self.user, config) \
+            else project.config_path(config)
+        try:
+            inputs, made = docs_export.export_config(
+                path, load_safety(), schema_name=schema_name, around=around, depth=depth,
+                include_generation=include_generation)
+            if inputs.problems:
+                names = ", ".join(sorted(p.name for p in inputs.problems))
+                raise UiError(f"fix or delete the example queries that are not valid ({names}) "
+                              "before downloading for MCP")
+            return archive.build_archive(made), archive.MEDIA, \
+                archive.archive_name(inputs.source_id)
+        except docs_export.DocsError as exc:
+            raise UiError(str(exc)) from None
+
     def add_link(self, name: str, config: str, entry: Any) -> dict[str, Any]:
         """Declare a parent/child link and set its child columns to ``foreign_key`` with no nulls,
         as one draft save. The reply carries ``changes``: each column set and what it held."""

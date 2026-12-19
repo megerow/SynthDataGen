@@ -47,6 +47,8 @@ def build_parser() -> argparse.ArgumentParser:
                      "ontology, example queries) with its manifest; no AI, no database")
     dc.add_argument("config", type=Path, help="path to the YAML config (a shared one or a draft)")
     dc.add_argument("--out", type=Path, help="write the files into this folder")
+    dc.add_argument("--zip", type=Path, metavar="FILE", dest="zip_file",
+                    help="write the same files as one .sdgdocs.zip (for an MCP server)")
     dc.add_argument("--format", default="all",
                     help="comma-separated: llm-json, llm-md, csv, xlsx, md, html, ttl "
                          "(default: all)")
@@ -57,7 +59,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="say in the LLM pack how each column is generated")
     dc.add_argument("--min-coverage", type=float, metavar="SHARE",
                     help="fail when fewer than this share of columns (0-1) have a description")
-    dc.add_argument("--force", action="store_true", help="write into a non-empty folder")
+    dc.add_argument("--force", action="store_true",
+                    help="write into a non-empty folder, or over an existing zip")
 
     cs = sub.add_parser("config-schema", help="print or refresh the published config JSON Schema")
     cs.add_argument("--write", action="store_true",
@@ -283,13 +286,9 @@ def _docs_export(args: argparse.Namespace):
               f"{', '.join(docs_export.LAYOUT)} or all", file=sys.stderr)
         return None, 2
     try:
-        inputs = docs_export.inputs_for_config(args.config, settings)
-        chosen = docs_export.scope(inputs.schema, schema_name=args.schema_name,
-                                   around=args.around, depth=args.depth)
-        made = docs_export.assemble(
-            inputs, chosen, settings, formats=formats, include_generation=args.include_generation,
-            scope_args={"schema": args.schema_name, "around": args.around,
-                        "depth": args.depth if args.around else None})
+        inputs, made = docs_export.export_config(
+            args.config, settings, formats=formats, schema_name=args.schema_name,
+            around=args.around, depth=args.depth, include_generation=args.include_generation)
     except docs_export.DocsError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return None, 1
@@ -313,18 +312,35 @@ def _docs_export(args: argparse.Namespace):
 
 
 def cmd_docs(args: argparse.Namespace) -> int:
-    if not args.out:
-        print("error: give --out DIR", file=sys.stderr)
+    from synthgen.docs import archive
+
+    if not args.out and not args.zip_file:
+        print("error: give --out DIR, --zip FILE, or both", file=sys.stderr)
         return 2
+    if args.zip_file and not args.zip_file.name.endswith(archive.SUFFIX):
+        print(f"error: the zip's name must end in {archive.SUFFIX}", file=sys.stderr)
+        return 2
+    out = args.out
+    if out and out.exists() and any(out.iterdir()) and not args.force:
+        print(f"error: {out} is not empty (use --force)", file=sys.stderr)
+        return 1
+    if args.zip_file and args.zip_file.exists() and not args.force:
+        print(f"error: {args.zip_file} already exists (use --force)", file=sys.stderr)
+        return 1
     result, code = _docs_export(args)
     if result is None:
         return code
     made, manifest_sha = result
-    out = args.out
-    if out.exists() and any(out.iterdir()) and not args.force:
-        print(f"error: {out} is not empty (use --force)", file=sys.stderr)
-        return 1
-    for path, data in sorted(made.files.items()):
+    if args.zip_file:
+        try:
+            data = archive.build_archive(made)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        args.zip_file.parent.mkdir(parents=True, exist_ok=True)
+        args.zip_file.write_bytes(data)
+        print(f"wrote {args.zip_file} ({len(data)} bytes, {len(made.files)} entries)")
+    for path, data in sorted(made.files.items()) if out else ():
         target = out / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)

@@ -386,3 +386,21 @@ def assemble(inputs: Inputs, chosen: list[str], settings: SafetySettings, *,
     files = {e.path: e.data for e in entries}
     files[manifest.MANIFEST_NAME] = text.encode("utf-8")
     return Export(files, coverage(d), len(in_scope))
+
+
+def export_config(config_path: Path, settings: SafetySettings, *, formats: Sequence[str] = (),
+                  schema_name: str | None = None, around: str | None = None, depth: int = 1,
+                  include_generation: bool = False) -> tuple[Inputs, Export]:
+    """Read a config, choose its tables and make the whole export, as both `synthgen docs` and the
+    web app do (so they give the same bytes for the same files).
+
+    Raises:
+        DocsError: If the config cannot be read, the scope is unknown or a file is refused.
+    """
+    inputs = inputs_for_config(config_path, settings)
+    chosen = scope(inputs.schema, schema_name=schema_name, around=around, depth=depth)
+    made = assemble(inputs, chosen, settings, formats=list(formats) or list(LAYOUT),
+                    include_generation=include_generation,
+                    scope_args={"schema": schema_name, "around": around,
+                                "depth": depth if around else None})
+    return inputs, made

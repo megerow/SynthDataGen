@@ -203,6 +203,15 @@ def create_app(workspace_root: Path | None = None, *, port: int = 8765,
                                                 around=around, depth=depth,
                                                 include_generation=generation))
 
+    @app.get("/api/projects/{name}/docs/archive")
+    def docs_archive(name: str, config: str, schema: str | None = None, around: str | None = None,
+                     depth: int = 1, generation: bool = False) -> Response:
+        """The whole documentation export as one ``<source_id>.sdgdocs.zip`` (for an MCP server),
+        the same bytes as `synthgen docs --zip`."""
+        return _file_response(service.docs_archive(name, config, schema_name=schema,
+                                                   around=around, depth=depth,
+                                                   include_generation=generation))
+
     @app.post("/api/projects/{name}/docs/html")
     def docs_html(name: str, body: DocsHtmlBody) -> Response:
         """The data model page with the drawn diagram embedded (the browser sends the SVG).

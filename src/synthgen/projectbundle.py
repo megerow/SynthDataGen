@@ -406,8 +406,23 @@ def read_container(data: bytes) -> dict[str, bytes]:
         return out
 
 
+DOCS_EXPORT = ("this is a documentation export for other tools (a .sdgdocs.zip), not a "
+               "project; import the project file (a .zip from Export project) instead")
+
+
+def _is_docs_export(entries: dict[str, bytes]) -> bool:
+    """Whether the zip is a documentation export (see ``synthgen.docs.archive``)."""
+    try:
+        return json.loads(entries["manifest.json"].decode("utf-8")).get("kind") == \
+            "synthgen-docs-export"
+    except (KeyError, UnicodeDecodeError, ValueError, AttributeError):
+        return False
+
+
 def _check_integrity(entries: dict[str, bytes]) -> dict[str, Any]:
     raw = entries.get(EXPORT_JSON)
+    if raw is None and _is_docs_export(entries):
+        raise BundleError(DOCS_EXPORT)
     if raw is None:
         raise BundleError(f"this is not a project file ({EXPORT_JSON} is missing)")
     try:

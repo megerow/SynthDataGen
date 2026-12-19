@@ -45,7 +45,7 @@ Approved (owner, 2026-12-18)
       - a `synthgen docs` command that always writes the manifest
       Tests in `tests/test_cli.py` and a new `tests/test_docs_manifest.py` (hashes match, no time, user,
       host or path, byte-identical across runs). `tests/test_ui_docs.py` must pass unchanged.
-- [ ] 8a. Docs export zip (`docs/archive.py`):
+- [x] 8a. Docs export zip (`docs/archive.py`):
       - `build_archive()` with the fixed layout, bundled JSON Schemas, valid in-scope queries only, and
         size caps
       - byte-identical zip settings, and a decision on whether the XLSX can be byte-identical
@@ -55,6 +55,8 @@ Approved (owner, 2026-12-18)
       Tests in a new `tests/test_docs_archive.py`: the command line and the API give the same bytes, the
       hashes match, no project inputs are inside, a leak in any entry means no zip, entry paths are fixed,
       and import is refused.
+      Decision: the XLSX is made byte-identical (fixed zip times and document dates), so it stays in
+      the zip. Record this in the export contract (task 12).
 - [ ] 9. Pair writer in `docs/examples.py`: build the header from fields and read it back into fields,
       round-trip tested on every CashBot query. Then the `ui/examples.py` service and routes, following
       `ui/lists.py`: list, get, check, create, replace with `base_sha256`, delete to `.removed/`, and an
